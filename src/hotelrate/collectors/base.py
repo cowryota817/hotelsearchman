@@ -110,6 +110,10 @@ class BaseCollector(ABC):
 
     def build_demo_offer(self, request: SearchRequest, low: int, high: int) -> RawRateOffer:
         price = self._deterministic_price(request, low=low, high=high)
+        if request.currency.upper() == "JPY":
+            # Demo ranges originated as USD-scale values. Scale them for JPY
+            # so a test result cannot be mistaken for a real 100-yen room.
+            price *= Decimal("150")
         tax_fee = (price * Decimal("0.12")).quantize(Decimal("0.01"))
         final_price = (price + tax_fee).quantize(Decimal("0.01"))
         return RawRateOffer(

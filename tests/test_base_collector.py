@@ -277,6 +277,15 @@ class TestBuildDemoOffer:
         offer2 = c.build_demo_offer(request, low=80, high=260)
         assert offer1.final_price == offer2.final_price
 
+    def test_demo_offer_scales_jpy_to_a_realistic_order_of_magnitude(self):
+        c = _make_collector()
+        request = _make_request(currency="JPY")
+
+        offer = c.build_demo_offer(request, low=80, high=260)
+
+        assert offer.currency == "JPY"
+        assert offer.base_price >= Decimal("12000")
+
 
 # ---------- _extract_prices_from_text ----------
 
