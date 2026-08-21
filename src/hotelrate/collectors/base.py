@@ -92,6 +92,11 @@ class BaseCollector(ABC):
         "含税",
         "房价",
         "今晚",
+        "1泊",
+        "泊",
+        "合計",
+        "税込",
+        "税・サービス料",
     )
     USER_AGENTS: tuple[str, ...] = (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 13_6_6) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Safari/537.36",
@@ -471,16 +476,17 @@ class BaseCollector(ABC):
         *,
         page: Page,
         request: SearchRequest,
-        min_price: Decimal = Decimal("20"),
-        max_price: Decimal = Decimal("10000"),
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
         max_offers: int = 8,
     ) -> list[RawRateOffer]:
         text = await page.inner_text("body")
+        default_min, default_max = self._default_text_price_bounds(request.currency)
         prices = self._extract_prices_from_text(
             text=text,
             currency=request.currency,
-            min_price=min_price,
-            max_price=max_price,
+            min_price=min_price if min_price is not None else default_min,
+            max_price=max_price if max_price is not None else default_max,
             max_results=max_offers,
         )
 
@@ -512,17 +518,18 @@ class BaseCollector(ABC):
         *,
         body_text: str,
         request: SearchRequest,
-        min_price: Decimal = Decimal("20"),
-        max_price: Decimal = Decimal("10000"),
+        min_price: Decimal | None = None,
+        max_price: Decimal | None = None,
         max_offers: int = 8,
         mode: str = "text_fallback",
     ) -> list[RawRateOffer]:
         """Parse prices from plain body text (e.g. from Firecrawl HTML/markdown)."""
+        default_min, default_max = self._default_text_price_bounds(request.currency)
         prices = self._extract_prices_from_text(
             text=body_text,
             currency=request.currency,
-            min_price=min_price,
-            max_price=max_price,
+            min_price=min_price if min_price is not None else default_min,
+            max_price=max_price if max_price is not None else default_max,
             max_results=max_offers,
         )
         offers: list[RawRateOffer] = []
@@ -547,6 +554,16 @@ class BaseCollector(ABC):
                 )
             )
         return offers
+
+    @staticmethod
+    def _default_text_price_bounds(currency: str) -> tuple[Decimal, Decimal]:
+        """Use currency-scale-aware bounds for unstructured price extraction."""
+        bounds = {
+            "JPY": (Decimal("1000"), Decimal("1000000")),
+            "KRW": (Decimal("10000"), Decimal("10000000")),
+            "IDR": (Decimal("100000"), Decimal("100000000")),
+        }
+        return bounds.get(currency.upper(), (Decimal("20"), Decimal("10000")))
 
     def count_structured_offers(self, offers: list[RawRateOffer]) -> int:
         total = 0
@@ -631,7 +648,14 @@ class BaseCollector(ABC):
             if not cleaned:
                 return None
             if cleaned.count(",") > 0 and cleaned.count(".") == 0:
-                cleaned = cleaned.replace(",", ".")
+                # A single comma followed by one or two digits is normally a
+                # decimal separator (for example, 1234,56). Groups of three
+                # digits are thousands separators (for example, JPY 50,000).
+                comma_parts = cleaned.lstrip("-").split(",")
+                if len(comma_parts) == 2 and 1 <= len(comma_parts[1]) <= 2:
+                    cleaned = cleaned.replace(",", ".")
+                else:
+                    cleaned = cleaned.replace(",", "")
             else:
                 cleaned = cleaned.replace(",", "")
             try:
@@ -716,11 +740,11 @@ class BaseCollector(ABC):
         )
         token_pattern = "|".join(re.escape(token) for token in currency_tokens)
         with_currency = re.compile(
-            rf"(?:{token_pattern})\s*([0-9]{{1,6}}(?:,[0-9]{{3}})*(?:\.[0-9]{{1,2}})?)",
+            rf"(?:{token_pattern})\s*([0-9]{{1,9}}(?:,[0-9]{{3}})*(?:\.[0-9]{{1,2}})?)",
             flags=re.IGNORECASE,
         )
         with_suffix = re.compile(
-            r"([0-9]{2,6}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)\s*(?:/night|per night|nightly|每晚|总价|total)",
+            r"([0-9]{2,9}(?:,[0-9]{3})*(?:\.[0-9]{1,2})?)\s*(?:/night|per night|nightly|毎泊|合計|每晚|总价|total)",
             flags=re.IGNORECASE,
         )
 

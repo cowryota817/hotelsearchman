@@ -16,6 +16,7 @@ from mcp.server.fastmcp import Context, FastMCP
 from hotelrate.config import Settings
 from hotelrate.schemas import (
     BatchQuoteRequest,
+    DateWindowQuoteRequest,
     LiveQuoteRequest,
     Platform,
 )
@@ -137,9 +138,10 @@ def register_tools(mcp: FastMCP) -> None:
         city: str = "",
         adults: int = 2,
         children: int = 0,
-        currency: str = "USD",
+        currency: str | None = None,
         platforms: list[str] | None = None,
-        locale: str = "en-US",
+        locale: str | None = None,
+        market: str | None = None,
     ) -> dict[str, Any]:
         """Get real-time hotel prices from multiple OTA platforms.
 
@@ -154,10 +156,11 @@ def register_tools(mcp: FastMCP) -> None:
             city: City name to help URL discovery (e.g. "Tokyo")
             adults: Number of adults (1-8, default: 2)
             children: Number of children (0-6, default: 0)
-            currency: ISO 4217 currency code (default: "USD")
+            currency: ISO 4217 currency code (default: configured value, initially "JPY")
             platforms: List of platforms to query. Options: "trip", "booking",
                       "agoda", "google_hotels". Default: all enabled platforms.
-            locale: BCP 47 locale (default: "en-US")
+            locale: BCP 47 locale (default: configured value, initially "ja-JP")
+            market: ISO 3166-1 alpha-2 market (default: configured value, initially "JP")
         """
         service: LiveQuoteService = ctx.request_context.lifespan_context["service"]
         settings: Settings = ctx.request_context.lifespan_context["settings"]
@@ -188,13 +191,69 @@ def register_tools(mcp: FastMCP) -> None:
             checkout=co,
             adults=adults,
             children=children,
-            currency=currency,
+            currency=currency or settings.default_currency,
             platforms=platform_list,
-            locale=locale,
+            locale=locale or settings.default_locale,
+            market=market or settings.default_market,
         )
 
         progress_cb = _build_progress_bridge(ctx)
         response = await service.quote(request, on_progress=progress_cb)
+        return response.model_dump(mode="json")
+
+    @mcp.tool()
+    async def hotel_date_window_quote(
+        ctx: Context,
+        hotel_name: str,
+        window_start: str,
+        window_end: str,
+        nights: int = 2,
+        city: str = "",
+        adults: int = 2,
+        children: int = 0,
+        currency: str | None = None,
+        platforms: list[str] | None = None,
+        locale: str | None = None,
+        market: str | None = None,
+        include_fallback_offers: bool = False,
+    ) -> dict[str, Any]:
+        """Compare every consecutive stay that fits inside a date window.
+
+        For example, 2026-09-14 through 2026-09-18 with nights=2 searches
+        09/14-09/16, 09/15-09/17, and 09/16-09/18. One cheapest offer per
+        platform is returned for each stay, plus the cheapest offer overall.
+        Unstructured fallback prices are excluded in live mode by default.
+        """
+        service: LiveQuoteService = ctx.request_context.lifespan_context["service"]
+        settings: Settings = ctx.request_context.lifespan_context["settings"]
+
+        if not settings.demo_mode:
+            preflight_issues: list[dict[str, Any]] = (
+                ctx.request_context.lifespan_context.get("preflight_issues", [])
+            )
+            errors = [item for item in preflight_issues if item["level"] == "error"]
+            if errors:
+                raise ValueError(
+                    "Environment not ready for live mode.\n"
+                    + "\n".join(f"  - {item['message']}" for item in errors)
+                )
+
+        request = DateWindowQuoteRequest(
+            hotel_name=hotel_name,
+            city=city,
+            window_start=date.fromisoformat(window_start),
+            window_end=date.fromisoformat(window_end),
+            nights=nights,
+            adults=adults,
+            children=children,
+            currency=currency or settings.default_currency,
+            platforms=_resolve_platforms(platforms),
+            locale=locale or settings.default_locale,
+            market=market or settings.default_market,
+            include_fallback_offers=include_fallback_offers,
+        )
+        progress_cb = _build_progress_bridge(ctx)
+        response = await service.quote_date_window(request, on_progress=progress_cb)
         return response.model_dump(mode="json")
 
     @mcp.tool()
@@ -248,9 +307,10 @@ def register_tools(mcp: FastMCP) -> None:
                     checkout=co,
                     adults=entry.get("adults", 2),
                     children=entry.get("children", 0),
-                    currency=entry.get("currency", "USD"),
+                    currency=entry.get("currency", settings.default_currency),
                     platforms=platform_list,
-                    locale=entry.get("locale", "en-US"),
+                    locale=entry.get("locale", settings.default_locale),
+                    market=entry.get("market", settings.default_market),
                 )
             )
 
@@ -288,7 +348,7 @@ def register_tools(mcp: FastMCP) -> None:
         return {
             "platforms": platforms,
             "demo_mode": settings.demo_mode,
-            "default_currency": "USD",
+            "default_currency": settings.default_currency,
             "default_locale": settings.default_locale,
         }
 

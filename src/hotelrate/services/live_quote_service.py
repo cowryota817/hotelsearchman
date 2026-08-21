@@ -6,7 +6,7 @@ import re
 import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import timedelta
+from datetime import date, timedelta
 from typing import Any
 
 from hotelrate.collectors import AgodaCollector, BookingCollector, GoogleHotelsCollector, TripCollector
@@ -14,6 +14,10 @@ from hotelrate.config import Settings, get_settings
 from hotelrate.schemas import (
     BatchQuoteRequest,
     BatchQuoteResponse,
+    DateWindowOffer,
+    DateWindowQuoteRequest,
+    DateWindowQuoteResponse,
+    DateWindowStayResult,
     LiveAttempt,
     LiveOffer,
     LivePlatformResult,
@@ -48,6 +52,8 @@ class AttemptState:
 
 
 class LiveQuoteService:
+    FALLBACK_MODES = {"text_fallback", "url_fallback", "demo", "firecrawl_fallback"}
+
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
         self.logger = logging.getLogger(self.__class__.__name__)
@@ -218,6 +224,106 @@ class LiveQuoteService:
             failed=len(errors),
             results=results,
             errors=errors,
+        )
+
+    @staticmethod
+    def build_stay_windows(
+        *, window_start: date, window_end: date, nights: int
+    ) -> list[tuple[date, date]]:
+        """Return every check-in/check-out pair fully contained in the window."""
+        stays: list[tuple[date, date]] = []
+        checkin = window_start
+        while checkin + timedelta(days=nights) <= window_end:
+            checkout = checkin + timedelta(days=nights)
+            stays.append((checkin, checkout))
+            checkin += timedelta(days=1)
+        return stays
+
+    async def quote_date_window(
+        self,
+        request: DateWindowQuoteRequest,
+        on_progress: Callable[[str, str, dict[str, Any]], Awaitable[None]] | None = None,
+    ) -> DateWindowQuoteResponse:
+        """Quote every consecutive stay in a date window and select the cheapest."""
+        stays: list[DateWindowStayResult] = []
+        best_overall: DateWindowOffer | None = None
+        allow_fallback = request.include_fallback_offers or self.settings.demo_mode
+
+        for checkin, checkout in self.build_stay_windows(
+            window_start=request.window_start,
+            window_end=request.window_end,
+            nights=request.nights,
+        ):
+            quote_request = LiveQuoteRequest(
+                hotel_name=request.hotel_name,
+                city=request.city,
+                checkin=checkin,
+                checkout=checkout,
+                adults=request.adults,
+                children=request.children,
+                currency=request.currency.upper(),
+                locale=request.locale,
+                market=request.market,
+                platforms=request.platforms,
+                known_urls=request.known_urls,
+                probe_days_ahead=0,
+            )
+            quote_response = await self.quote(quote_request, on_progress=on_progress)
+            offers: list[DateWindowOffer] = []
+            diagnoses: dict[str, str] = {}
+
+            for platform_result in quote_response.results:
+                diagnoses[platform_result.platform.value] = platform_result.diagnosis
+                candidates: list[DateWindowOffer] = []
+                for offer in platform_result.offers:
+                    mode = offer.mode.strip().lower()
+                    structured = mode not in self.FALLBACK_MODES
+                    if not structured and not allow_fallback:
+                        continue
+                    if offer.currency.upper() != request.currency.upper():
+                        continue
+                    if offer.final_price <= 0:
+                        continue
+                    candidates.append(
+                        DateWindowOffer(
+                            checkin=checkin,
+                            checkout=checkout,
+                            platform=platform_result.platform,
+                            final_price=offer.final_price,
+                            base_price=offer.base_price,
+                            tax_fee=offer.tax_fee,
+                            currency=offer.currency.upper(),
+                            room_name=offer.room_name,
+                            meal_plan=offer.meal_plan,
+                            cancellation_policy=offer.cancellation_policy,
+                            source_url=offer.source_url,
+                            mode=offer.mode,
+                            structured=structured,
+                        )
+                    )
+                if candidates:
+                    offers.append(min(candidates, key=lambda item: item.final_price))
+
+            offers.sort(key=lambda item: item.final_price)
+            best_offer = offers[0] if offers else None
+            stays.append(
+                DateWindowStayResult(
+                    checkin=checkin,
+                    checkout=checkout,
+                    offers=offers,
+                    best_offer=best_offer,
+                    diagnoses=diagnoses,
+                )
+            )
+            if best_offer is not None and (
+                best_overall is None or best_offer.final_price < best_overall.final_price
+            ):
+                best_overall = best_offer
+
+        return DateWindowQuoteResponse(
+            request=request,
+            stays=stays,
+            best_overall=best_overall,
         )
 
     async def _quote_one_platform(

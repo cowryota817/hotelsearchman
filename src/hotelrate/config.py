@@ -36,9 +36,10 @@ class Settings(BaseSettings):
     default_length_of_stay: int = Field(default=1, ge=1, le=30)
     default_adults: int = Field(default=2, ge=1, le=8)
     default_children: int = Field(default=0, ge=0, le=6)
-    default_locale: str = Field(default="en-US", min_length=2, max_length=35)
+    default_currency: str = Field(default="JPY", min_length=3, max_length=3)
+    default_locale: str = Field(default="ja-JP", min_length=2, max_length=35)
     default_market: str = Field(
-        default="",
+        default="JP",
         max_length=2,
         description="Optional ISO 3166-1 alpha-2; empty = infer from default_locale for Google gl.",
     )

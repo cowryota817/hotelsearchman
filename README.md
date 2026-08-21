@@ -1,13 +1,13 @@
 <div align="center">
 
-# hotelrate-mcp
+# hotelsearchman
 
-**Real-time hotel price comparison across 4 OTA platforms — powered by MCP**
+**指定期間から最安の連泊日程を探せる、4サイト対応ホテル料金比較ツール**
 
 Ask any AI agent: *"Compare prices for Park Hyatt Tokyo"* — it queries
 Trip.com, Booking.com, Agoda & Google Hotels in parallel and returns normalized results.
 
-[![CI](https://github.com/seanbabalala/hotelrate-crawl/actions/workflows/ci.yml/badge.svg)](https://github.com/seanbabalala/hotelrate-crawl/actions/workflows/ci.yml)
+[![CI](https://github.com/cowryota817/hotelsearchman/actions/workflows/ci.yml/badge.svg)](https://github.com/cowryota817/hotelsearchman/actions/workflows/ci.yml)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab?logo=python&logoColor=white)](https://www.python.org/)
 [![MCP](https://img.shields.io/badge/MCP-compatible-5a67d8?logo=data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAyNCAyNCI+PHBhdGggZD0iTTEyIDJMMiA3bDEwIDUgMTAtNS0xMC01ek0yIDE3bDEwIDUgMTAtNS0xMC01LTEwIDV6TTIgMTJsMTAgNSAxMC01LTEwLTUtMTAgNXoiIGZpbGw9IndoaXRlIi8+PC9zdmc+)](https://modelcontextprotocol.io/)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green.svg)](LICENSE)
@@ -39,8 +39,8 @@ Hotels show different prices on different OTA platforms — sometimes with **20-
 ### 1. Install
 
 ```bash
-git clone https://github.com/seanbabalala/hotelrate-crawl.git
-cd hotelrate-crawl
+git clone https://github.com/cowryota817/hotelsearchman.git
+cd hotelsearchman
 pip install -e .
 ```
 
@@ -153,6 +153,25 @@ Then ask naturally:
 ---
 
 ## MCP Tools
+
+### `hotel_date_window_quote`
+
+指定期間の中で、希望する泊数の全候補を1日ずつずらして比較し、連泊可能な日程と最安日程を返します。
+たとえば9月14日から18日の間で2泊する場合、14〜16日、15〜17日、16〜18日の3候補を比較します。
+
+```yaml
+hotel_name:  "Park Hyatt Tokyo"       # required
+city:        "Tokyo"
+window_start: "2026-09-14"            # 最も早いチェックイン日
+window_end:   "2026-09-18"            # 最も遅いチェックアウト日
+nights:       2
+adults:       2
+currency:     "JPY"
+platforms:    ["trip", "booking", "agoda", "google_hotels"]
+```
+
+通常のライブ検索では、ページ本文から推測した不確実な料金をランキングから除外します。
+結果には各日程の最安料金と、期間全体の最安日程が含まれます。
 
 ### `hotel_quote`
 

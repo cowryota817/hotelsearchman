@@ -79,6 +79,18 @@ class TestToDecimal:
         assert c._to_decimal("$150.00") == Decimal("150.00")
 
 
+def test_jpy_text_fallback_accepts_prices_over_ten_thousand_yen() -> None:
+    collector = _make_collector()
+    request = _make_request(currency="JPY")
+
+    offers = collector.parse_text_price_fallback_from_text(
+        body_text="2泊の合計 JPY 50,000 税・サービス料込み",
+        request=request,
+    )
+
+    assert [offer.final_price for offer in offers] == [Decimal("50000.00")]
+
+
 # ---------- merge_url_query ----------
 
 class TestMergeUrlQuery:

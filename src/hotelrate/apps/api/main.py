@@ -9,7 +9,14 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from hotelrate.infra.db import get_session
 from hotelrate.infra.repository import RateRepository
 from hotelrate.logging import configure_logging
-from hotelrate.schemas import BatchQuoteRequest, BatchQuoteResponse, LiveQuoteRequest, Platform
+from hotelrate.schemas import (
+    BatchQuoteRequest,
+    BatchQuoteResponse,
+    DateWindowQuoteRequest,
+    DateWindowQuoteResponse,
+    LiveQuoteRequest,
+    Platform,
+)
 from hotelrate.services import LiveQuoteService
 
 configure_logging()
@@ -106,3 +113,9 @@ async def meta_quote_batch(payload: BatchQuoteRequest) -> BatchQuoteResponse:
     """Batch-crawl multiple hotels concurrently."""
     response = await live_quote_service.batch_quote(payload)
     return response
+
+
+@app.post("/meta/quote/date-window")
+async def meta_quote_date_window(payload: DateWindowQuoteRequest) -> DateWindowQuoteResponse:
+    """Compare every consecutive stay fully contained in a date window."""
+    return await live_quote_service.quote_date_window(payload)

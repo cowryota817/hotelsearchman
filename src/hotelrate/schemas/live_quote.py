@@ -3,7 +3,7 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from decimal import Decimal
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from hotelrate.schemas.rate import Platform
 
@@ -78,6 +78,74 @@ class LiveQuoteResponse(BaseModel):
     generated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
     request: LiveQuoteRequest
     results: list[LivePlatformResult] = Field(default_factory=list)
+
+
+class DateWindowQuoteRequest(BaseModel):
+    """Search every consecutive stay that fits inside an inclusive date window."""
+
+    hotel_name: str = Field(min_length=2)
+    city: str = Field(default="")
+    window_start: date
+    window_end: date
+    nights: int = Field(default=2, ge=1, le=30)
+    adults: int = Field(default=2, ge=1, le=8)
+    children: int = Field(default=0, ge=0, le=6)
+    currency: str = Field(default="JPY", min_length=3, max_length=3)
+    locale: str = Field(default="ja-JP", min_length=2, max_length=35)
+    market: str | None = Field(default="JP", pattern=r"^[A-Za-z]{2}$")
+    platforms: list[Platform] | None = None
+    known_urls: dict[str, str] = Field(default_factory=dict)
+    include_fallback_offers: bool = False
+
+    @field_validator("market", mode="before")
+    @classmethod
+    def _empty_market_to_none(cls, value: object) -> object:
+        if value == "":
+            return None
+        return value
+
+    @model_validator(mode="after")
+    def _validate_window(self) -> "DateWindowQuoteRequest":
+        window_days = (self.window_end - self.window_start).days
+        if window_days < self.nights:
+            raise ValueError(
+                "window_end must allow at least one complete stay inside the date window"
+            )
+        candidate_count = window_days - self.nights + 1
+        if candidate_count > 31:
+            raise ValueError("date window may contain at most 31 stay candidates")
+        return self
+
+
+class DateWindowOffer(BaseModel):
+    checkin: date
+    checkout: date
+    platform: Platform
+    final_price: Decimal
+    base_price: Decimal
+    tax_fee: Decimal
+    currency: str
+    room_name: str
+    meal_plan: str | None = None
+    cancellation_policy: str | None = None
+    source_url: str | None = None
+    mode: str = "parsed"
+    structured: bool = True
+
+
+class DateWindowStayResult(BaseModel):
+    checkin: date
+    checkout: date
+    offers: list[DateWindowOffer] = Field(default_factory=list)
+    best_offer: DateWindowOffer | None = None
+    diagnoses: dict[str, str] = Field(default_factory=dict)
+
+
+class DateWindowQuoteResponse(BaseModel):
+    generated_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
+    request: DateWindowQuoteRequest
+    stays: list[DateWindowStayResult] = Field(default_factory=list)
+    best_overall: DateWindowOffer | None = None
 
 
 class BatchQuoteRequest(BaseModel):

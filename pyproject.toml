@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hotelrate-mcp"
 version = "0.3.0"
-description = "MCP Server & CLI for real-time multi-platform hotel price comparison (Trip.com, Booking.com, Agoda, Google Hotels)"
+description = "Find the cheapest consecutive hotel stay across Trip.com, Booking.com, Agoda, and Google Hotels"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
@@ -21,7 +21,7 @@ authors = [
   {name = "Sean", email = "shantianfenghk@gmail.com"},
 ]
 dependencies = [
-  "mcp[cli]>=1.20.0",
+  "mcp[cli]>=1.20.0,<2.0.0",
   "pydantic>=2.11.0",
   "pydantic-settings>=2.9.0",
   "httpx>=0.28.0",
@@ -31,9 +31,9 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/seanbabalala/hotelrate-crawl"
-Repository = "https://github.com/seanbabalala/hotelrate-crawl"
-Issues = "https://github.com/seanbabalala/hotelrate-crawl/issues"
+Homepage = "https://github.com/cowryota817/hotelsearchman"
+Repository = "https://github.com/cowryota817/hotelsearchman"
+Issues = "https://github.com/cowryota817/hotelsearchman/issues"
 
 [project.optional-dependencies]
 api = [
@@ -49,7 +49,7 @@ all = [
   "hotelrate-mcp[api,worker]",
 ]
 dev = [
-  "ruff>=0.11.0",
+  "ruff>=0.11.0,<0.12.0",
   "pytest>=8.3.0",
   "pytest-asyncio>=0.26.0",
 ]

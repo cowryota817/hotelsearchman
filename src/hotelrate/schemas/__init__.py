@@ -1,6 +1,10 @@
 from hotelrate.schemas.live_quote import (
     BatchQuoteRequest,
     BatchQuoteResponse,
+    DateWindowOffer,
+    DateWindowQuoteRequest,
+    DateWindowQuoteResponse,
+    DateWindowStayResult,
     LiveAttempt,
     LiveOffer,
     LivePlatformResult,
@@ -21,4 +25,8 @@ __all__ = [
     "LiveQuoteResponse",
     "BatchQuoteRequest",
     "BatchQuoteResponse",
+    "DateWindowQuoteRequest",
+    "DateWindowOffer",
+    "DateWindowStayResult",
+    "DateWindowQuoteResponse",
 ]
