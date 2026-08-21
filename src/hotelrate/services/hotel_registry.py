@@ -1,0 +1,96 @@
+from __future__ import annotations
+
+import json
+import unicodedata
+from dataclasses import dataclass
+from pathlib import Path
+from urllib.parse import urlparse
+
+from hotelrate.schemas import Platform
+
+
+@dataclass(frozen=True)
+class HotelRegistryMatch:
+    canonical_name: str
+    city: str
+    urls: dict[str, str]
+    strict: bool
+
+
+class HotelRegistry:
+    """Resolve a hotel name to user-verified OTA detail URLs."""
+
+    PLATFORM_DOMAINS = {
+        Platform.TRIP.value: ("trip.com",),
+        Platform.BOOKING.value: ("booking.com",),
+        Platform.AGODA.value: ("agoda.com",),
+        Platform.GOOGLE_HOTELS.value: ("google.com",),
+    }
+
+    def __init__(self, path: str) -> None:
+        self.path = Path(path)
+
+    def resolve(self, *, hotel_name: str, city: str = "") -> HotelRegistryMatch | None:
+        for entry in self._entries():
+            canonical_name = str(entry.get("name", "")).strip()
+            aliases = entry.get("aliases", [])
+            names = [canonical_name]
+            if isinstance(aliases, list):
+                names.extend(str(item).strip() for item in aliases)
+
+            target = self._normalize(hotel_name)
+            if not target or target not in {self._normalize(name) for name in names if name}:
+                continue
+
+            entry_city = str(entry.get("city", "")).strip()
+            if city and entry_city:
+                requested_city = self._normalize(city)
+                registered_city = self._normalize(entry_city)
+                if requested_city not in registered_city and registered_city not in requested_city:
+                    continue
+
+            urls = self._validated_urls(entry.get("urls", {}))
+            return HotelRegistryMatch(
+                canonical_name=canonical_name or hotel_name,
+                city=entry_city,
+                urls=urls,
+                strict=bool(entry.get("strict", False)),
+            )
+        return None
+
+    def _entries(self) -> list[dict]:
+        if not self.path.exists():
+            return []
+        try:
+            payload = json.loads(self.path.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError):
+            return []
+        if isinstance(payload, dict):
+            payload = payload.get("hotels", [])
+        if not isinstance(payload, list):
+            return []
+        return [entry for entry in payload if isinstance(entry, dict)]
+
+    def _validated_urls(self, raw_urls: object) -> dict[str, str]:
+        if not isinstance(raw_urls, dict):
+            return {}
+        valid: dict[str, str] = {}
+        for key, value in raw_urls.items():
+            platform = str(key).strip().lower()
+            url = str(value).strip()
+            domains = self.PLATFORM_DOMAINS.get(platform)
+            if not domains or not url:
+                continue
+            parsed = urlparse(url)
+            hostname = (parsed.hostname or "").lower()
+            if parsed.scheme not in {"http", "https"}:
+                continue
+            if not any(hostname == domain or hostname.endswith(f".{domain}") for domain in domains):
+                continue
+            valid[platform] = url
+        return valid
+
+    @staticmethod
+    def _normalize(value: str) -> str:
+        normalized = unicodedata.normalize("NFKC", value).casefold()
+        return "".join(char for char in normalized if char.isalnum())

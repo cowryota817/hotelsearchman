@@ -52,6 +52,7 @@ class Settings(BaseSettings):
     firecrawl_fallback_for_live_quote: bool = True
     # Skip Google Hotels if Playwright keeps failing (Google often blocks automation)
     google_skip: bool = True
+    hotel_registry_path: str = "hotels.json"
     url_mapping_cache_path: str = "reports/url_mapping_cache.json"
     # Save page HTML to reports/ when Google only returns fallback results (for debugging selectors)
     google_debug_save_html: bool = False

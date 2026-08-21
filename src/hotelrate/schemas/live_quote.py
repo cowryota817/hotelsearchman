@@ -29,6 +29,7 @@ class LiveQuoteRequest(BaseModel):
     )
     platforms: list[Platform] | None = None
     known_urls: dict[str, str] = Field(default_factory=dict)
+    verified_urls_only: bool = False
     probe_days_ahead: int = Field(default=12, ge=0, le=30)
     probe_step_days: int = Field(default=3, ge=1, le=7)
 
@@ -95,6 +96,7 @@ class DateWindowQuoteRequest(BaseModel):
     market: str | None = Field(default="JP", pattern=r"^[A-Za-z]{2}$")
     platforms: list[Platform] | None = None
     known_urls: dict[str, str] = Field(default_factory=dict)
+    verified_urls_only: bool = False
     include_fallback_offers: bool = False
 
     @field_validator("market", mode="before")

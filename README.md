@@ -109,6 +109,36 @@ hotelrate-mcp doctor
   8 passed  •  0 error(s)  •  1 warning(s)
 ```
 
+### Windowsで「下呂温泉 小川屋」を試す
+
+PowerShellで次の順に実行します（Python 3.12以上が必要です）。
+
+```powershell
+git clone https://github.com/cowryota817/hotelsearchman.git
+cd hotelsearchman
+py -3.12 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install -e .
+playwright install chromium
+Copy-Item .env.example .env
+```
+
+デモ料金で動作だけ確認する場合:
+
+```powershell
+python scripts/date_window_quote.py --hotel "下呂温泉 小川屋" --city "下呂" --window-start 2026-09-13 --window-end 2026-09-18 --nights 2
+```
+
+実際の予約サイトを検索する場合:
+
+```powershell
+python scripts/date_window_quote.py --live --hotel "下呂温泉 小川屋" --city "下呂" --window-start 2026-09-13 --window-end 2026-09-18 --nights 2
+```
+
+`hotels.json`にはホテルごとの確認済みURLを登録できます。小川屋は厳密照合を有効にしているため、
+確認済みURLがない予約サイトは別の宿を誤って比較しないようスキップされます。表示料金や空室は
+常に変動し、サイト側の自動操作対策によって取得できない場合もあります。
+
 ---
 
 ## Connect to AI Agents

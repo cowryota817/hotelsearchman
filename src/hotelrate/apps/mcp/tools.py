@@ -142,6 +142,8 @@ def register_tools(mcp: FastMCP) -> None:
         platforms: list[str] | None = None,
         locale: str | None = None,
         market: str | None = None,
+        known_urls: dict[str, str] | None = None,
+        verified_urls_only: bool = False,
     ) -> dict[str, Any]:
         """Get real-time hotel prices from multiple OTA platforms.
 
@@ -161,6 +163,8 @@ def register_tools(mcp: FastMCP) -> None:
                       "agoda", "google_hotels". Default: all enabled platforms.
             locale: BCP 47 locale (default: configured value, initially "ja-JP")
             market: ISO 3166-1 alpha-2 market (default: configured value, initially "JP")
+            known_urls: Verified hotel detail URLs keyed by platform name
+            verified_urls_only: Skip platforms that do not have a verified hotel URL
         """
         service: LiveQuoteService = ctx.request_context.lifespan_context["service"]
         settings: Settings = ctx.request_context.lifespan_context["settings"]
@@ -195,6 +199,8 @@ def register_tools(mcp: FastMCP) -> None:
             platforms=platform_list,
             locale=locale or settings.default_locale,
             market=market or settings.default_market,
+            known_urls=known_urls or {},
+            verified_urls_only=verified_urls_only,
         )
 
         progress_cb = _build_progress_bridge(ctx)
@@ -216,6 +222,8 @@ def register_tools(mcp: FastMCP) -> None:
         locale: str | None = None,
         market: str | None = None,
         include_fallback_offers: bool = False,
+        known_urls: dict[str, str] | None = None,
+        verified_urls_only: bool = False,
     ) -> dict[str, Any]:
         """Compare every consecutive stay that fits inside a date window.
 
@@ -223,6 +231,8 @@ def register_tools(mcp: FastMCP) -> None:
         09/14-09/16, 09/15-09/17, and 09/16-09/18. One cheapest offer per
         platform is returned for each stay, plus the cheapest offer overall.
         Unstructured fallback prices are excluded in live mode by default.
+        When the hotel registry marks a hotel as strict, platforms without a
+        verified detail URL are skipped to avoid comparing a different hotel.
         """
         service: LiveQuoteService = ctx.request_context.lifespan_context["service"]
         settings: Settings = ctx.request_context.lifespan_context["settings"]
@@ -250,6 +260,8 @@ def register_tools(mcp: FastMCP) -> None:
             platforms=_resolve_platforms(platforms),
             locale=locale or settings.default_locale,
             market=market or settings.default_market,
+            known_urls=known_urls or {},
+            verified_urls_only=verified_urls_only,
             include_fallback_offers=include_fallback_offers,
         )
         progress_cb = _build_progress_bridge(ctx)

@@ -27,6 +27,7 @@ from hotelrate.schemas import (
     SearchRequest,
 )
 from hotelrate.services.firecrawl_client import FirecrawlClient
+from hotelrate.services.hotel_registry import HotelRegistry, HotelRegistryMatch
 from hotelrate.services.url_mapping_cache import UrlMappingCache, UrlMappingRecord
 from hotelrate.services.url_discovery import UrlDiscoveryService
 
@@ -58,6 +59,7 @@ class LiveQuoteService:
         self.settings = settings or get_settings()
         self.logger = logging.getLogger(self.__class__.__name__)
         self.discovery = UrlDiscoveryService(self.settings)
+        self.hotel_registry = HotelRegistry(self.settings.hotel_registry_path)
         self.mapping_cache = UrlMappingCache(self.settings.url_mapping_cache_path)
         self.firecrawl = FirecrawlClient(self.settings)
         self.collectors = {
@@ -266,6 +268,7 @@ class LiveQuoteService:
                 market=request.market,
                 platforms=request.platforms,
                 known_urls=request.known_urls,
+                verified_urls_only=request.verified_urls_only,
                 probe_days_ahead=0,
             )
             quote_response = await self.quote(quote_request, on_progress=on_progress)
@@ -339,7 +342,33 @@ class LiveQuoteService:
             await on_progress(platform_key, "start", {"ts": t0})
 
         collector = self.collectors[platform]
-        known_url = self._resolve_known_url(platform=platform, request=request)
+        registry_match = self.hotel_registry.resolve(
+            hotel_name=request.hotel_name,
+            city=request.city,
+        )
+        known_url = self._resolve_known_url(
+            platform=platform,
+            request=request,
+            registry_match=registry_match,
+        )
+        verified_only = not self.settings.demo_mode and (
+            request.verified_urls_only or bool(registry_match and registry_match.strict)
+        )
+        if verified_only and not known_url:
+            diagnosis = "skipped: no verified hotel URL for this platform"
+            if on_progress:
+                await on_progress(
+                    platform_key,
+                    "done",
+                    {
+                        "success": False,
+                        "offer_count": 0,
+                        "structured_count": 0,
+                        "diagnosis": diagnosis,
+                        "elapsed": time.monotonic() - t0,
+                    },
+                )
+            return LivePlatformResult(platform=platform, diagnosis=diagnosis)
 
         urls = await self.discovery.discover(
             platform=platform,
@@ -664,17 +693,14 @@ class LiveQuoteService:
             attempts=attempt_rows,
         )
 
-    def _resolve_known_url(self, *, platform: Platform, request: LiveQuoteRequest) -> str | None:
+    def _resolve_known_url(
+        self,
+        *,
+        platform: Platform,
+        request: LiveQuoteRequest,
+        registry_match: HotelRegistryMatch | None = None,
+    ) -> str | None:
         known_urls = request.known_urls
-        if not known_urls:
-            cached = self.mapping_cache.get(
-                platform=platform,
-                hotel_name=request.hotel_name,
-                city=request.city,
-            )
-            if cached:
-                return cached
-            return None
         variants = {
             platform.value,
             platform.name.lower(),
@@ -683,6 +709,12 @@ class LiveQuoteService:
         for key, value in known_urls.items():
             if key in variants and value:
                 return value
+        if registry_match:
+            registry_url = registry_match.urls.get(platform.value)
+            if registry_url:
+                return registry_url
+            if registry_match.strict:
+                return None
         cached = self.mapping_cache.get(
             platform=platform,
             hotel_name=request.hotel_name,
