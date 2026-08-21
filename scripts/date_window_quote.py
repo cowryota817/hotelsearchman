@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from hotelrate.config import Settings
-from hotelrate.schemas import DateWindowQuoteRequest, Platform
+from hotelrate.schemas import DateWindowQuoteRequest, Platform, QuoteStatus
 from hotelrate.services import LiveQuoteService
 
 
@@ -70,6 +70,18 @@ def _price(amount: object, currency: str) -> str:
     return f"{currency} {amount:,.0f}" if currency == "JPY" else f"{currency} {amount:,.2f}"
 
 
+STATUS_LABELS = {
+    QuoteStatus.SUCCESS: "取得成功",
+    QuoteStatus.SOLD_OUT: "満室（サイトが売り切れを明示）",
+    QuoteStatus.ACCESS_BLOCKED: "アクセス拒否・要ログイン",
+    QuoteStatus.PARSE_FAILED: "料金解析失敗",
+    QuoteStatus.NO_OFFERS: "料金なし・判定不能",
+    QuoteStatus.SKIPPED: "未確認URLのためスキップ",
+    QuoteStatus.ERROR: "取得エラー",
+    QuoteStatus.UNKNOWN: "判定不能",
+}
+
+
 def print_result(response) -> None:
     print(f"\n{response.request.hotel_name} — {response.request.nights}泊の候補")
     print("チェックイン  チェックアウト  最安サイト       料金")
@@ -83,7 +95,7 @@ def print_result(response) -> None:
                 f"{offer.platform.value:<15} {price}"
             )
         else:
-            print(f"{stay.checkin}    {stay.checkout}    {'空室・料金なし':<15} -")
+            print(f"{stay.checkin}    {stay.checkout}    {'料金取得なし':<15} -")
 
     print("-" * 60)
     if response.best_overall:
@@ -95,15 +107,12 @@ def print_result(response) -> None:
     else:
         print("期間内で比較可能な料金は見つかりませんでした。")
 
-    skipped: dict[str, str] = {}
+    print("\nサイト別取得状況:")
     for stay in response.stays:
-        for platform, diagnosis in stay.diagnoses.items():
-            if diagnosis.startswith("skipped:"):
-                skipped[platform] = diagnosis
-    if skipped:
-        print("\nスキップ:")
-        for platform, diagnosis in skipped.items():
-            print(f"- {platform}: {diagnosis}")
+        print(f"{stay.checkin} ～ {stay.checkout}")
+        for platform, status in stay.statuses.items():
+            label = STATUS_LABELS.get(status, STATUS_LABELS[QuoteStatus.UNKNOWN])
+            print(f"- {platform}: {label}")
 
 
 async def run(args: argparse.Namespace) -> int:

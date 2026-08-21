@@ -13,6 +13,7 @@ from hotelrate.schemas import (
     LivePlatformResult,
     LiveQuoteResponse,
     Platform,
+    QuoteStatus,
 )
 from hotelrate.services.live_quote_service import LiveQuoteService
 
@@ -56,6 +57,7 @@ async def test_quote_date_window_selects_best_platform_and_stay(monkeypatch) -> 
             results.append(
                 LivePlatformResult(
                     platform=platform,
+                    status=QuoteStatus.SUCCESS,
                     diagnosis="structured offers available",
                     offers=[
                         LiveOffer(
@@ -87,6 +89,10 @@ async def test_quote_date_window_selects_best_platform_and_stay(monkeypatch) -> 
     assert [len(stay.offers) for stay in response.stays] == [2, 2, 2]
     assert response.stays[1].best_offer is not None
     assert response.stays[1].best_offer.platform == Platform.BOOKING
+    assert response.stays[1].statuses == {
+        "trip": QuoteStatus.SUCCESS,
+        "booking": QuoteStatus.SUCCESS,
+    }
     assert response.best_overall is not None
     assert response.best_overall.checkin == date(2026, 9, 15)
     assert response.best_overall.checkout == date(2026, 9, 17)

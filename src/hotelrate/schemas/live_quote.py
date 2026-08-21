@@ -2,10 +2,22 @@ from __future__ import annotations
 
 from datetime import date, datetime, timezone
 from decimal import Decimal
+from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 from hotelrate.schemas.rate import Platform
+
+
+class QuoteStatus(str, Enum):
+    SUCCESS = "success"
+    SOLD_OUT = "sold_out"
+    ACCESS_BLOCKED = "access_blocked"
+    PARSE_FAILED = "parse_failed"
+    NO_OFFERS = "no_offers"
+    SKIPPED = "skipped"
+    ERROR = "error"
+    UNKNOWN = "unknown"
 
 
 class LiveQuoteRequest(BaseModel):
@@ -60,11 +72,13 @@ class LiveAttempt(BaseModel):
     offer_count: int
     structured_offer_count: int
     modes: list[str] = Field(default_factory=list)
+    status: QuoteStatus = QuoteStatus.UNKNOWN
     diagnosis: str = ""
 
 
 class LivePlatformResult(BaseModel):
     platform: Platform
+    status: QuoteStatus = QuoteStatus.UNKNOWN
     selected_url: str | None = None
     selected_checkin: date | None = None
     selected_checkout: date | None = None
@@ -140,6 +154,7 @@ class DateWindowStayResult(BaseModel):
     checkout: date
     offers: list[DateWindowOffer] = Field(default_factory=list)
     best_offer: DateWindowOffer | None = None
+    statuses: dict[str, QuoteStatus] = Field(default_factory=dict)
     diagnoses: dict[str, str] = Field(default_factory=dict)
 
 

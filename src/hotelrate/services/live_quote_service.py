@@ -10,6 +10,7 @@ from datetime import date, timedelta
 from typing import Any
 
 from hotelrate.collectors import AgodaCollector, BookingCollector, GoogleHotelsCollector, TripCollector
+from hotelrate.collectors.errors import AccessBlockedError, ParseFailedError, SoldOutError
 from hotelrate.config import Settings, get_settings
 from hotelrate.schemas import (
     BatchQuoteRequest,
@@ -24,6 +25,7 @@ from hotelrate.schemas import (
     LiveQuoteRequest,
     LiveQuoteResponse,
     Platform,
+    QuoteStatus,
     SearchRequest,
 )
 from hotelrate.services.firecrawl_client import FirecrawlClient
@@ -49,6 +51,7 @@ class AttemptState:
     structured_count: int
     fallback_count: int
     match_score: int
+    status: QuoteStatus
     diagnosis: str
 
 
@@ -273,9 +276,11 @@ class LiveQuoteService:
             )
             quote_response = await self.quote(quote_request, on_progress=on_progress)
             offers: list[DateWindowOffer] = []
+            statuses: dict[str, QuoteStatus] = {}
             diagnoses: dict[str, str] = {}
 
             for platform_result in quote_response.results:
+                statuses[platform_result.platform.value] = platform_result.status
                 diagnoses[platform_result.platform.value] = platform_result.diagnosis
                 candidates: list[DateWindowOffer] = []
                 for offer in platform_result.offers:
@@ -315,6 +320,7 @@ class LiveQuoteService:
                     checkout=checkout,
                     offers=offers,
                     best_offer=best_offer,
+                    statuses=statuses,
                     diagnoses=diagnoses,
                 )
             )
@@ -368,7 +374,11 @@ class LiveQuoteService:
                         "elapsed": time.monotonic() - t0,
                     },
                 )
-            return LivePlatformResult(platform=platform, diagnosis=diagnosis)
+            return LivePlatformResult(
+                platform=platform,
+                status=QuoteStatus.SKIPPED,
+                diagnosis=diagnosis,
+            )
 
         urls = await self.discovery.discover(
             platform=platform,
@@ -445,6 +455,34 @@ class LiveQuoteService:
                     if stagger_ms > 0 and len(attempts) > 0:
                         await asyncio.sleep(stagger_ms / 1000)
                     offers = await collector.fetch_rates(search)
+            except (AccessBlockedError, SoldOutError, ParseFailedError) as exc:
+                status = self._exception_status(exc)
+                diagnosis = str(exc)
+                state = AttemptState(
+                    request=search,
+                    url=candidate_url,
+                    offers=[],
+                    structured_count=0,
+                    fallback_count=0,
+                    match_score=0,
+                    status=status,
+                    diagnosis=diagnosis,
+                )
+                attempts.append(state)
+                if on_progress:
+                    await on_progress(
+                        platform_key,
+                        "attempt_done",
+                        {
+                            "error": diagnosis,
+                            "status": status.value,
+                            "offer_count": 0,
+                            "structured_count": 0,
+                            "diagnosis": diagnosis,
+                            "elapsed": time.monotonic() - t0,
+                        },
+                    )
+                continue
             except Exception as exc:
                 diagnosis = f"crawl error: {exc}"
                 state = AttemptState(
@@ -454,6 +492,7 @@ class LiveQuoteService:
                     structured_count=0,
                     fallback_count=0,
                     match_score=0,
+                    status=QuoteStatus.ERROR,
                     diagnosis=diagnosis,
                 )
                 attempts.append(state)
@@ -483,6 +522,7 @@ class LiveQuoteService:
             fallback_count = self._fallback_count(offers)
             match_score = self._offer_match_score(hotel_name=request.hotel_name, offers=offers)
             diagnosis = self._diagnosis(platform=platform, offers=offers, structured_count=structured_count)
+            status = self._quote_status(offers=offers, structured_count=structured_count)
 
             state = AttemptState(
                 request=search,
@@ -491,6 +531,7 @@ class LiveQuoteService:
                 structured_count=structured_count,
                 fallback_count=fallback_count,
                 match_score=match_score,
+                status=status,
                 diagnosis=diagnosis,
             )
             attempts.append(state)
@@ -562,6 +603,10 @@ class LiveQuoteService:
                             match_score=self._offer_match_score(
                                 hotel_name=request.hotel_name, offers=firecrawl_offers
                             ),
+                            status=self._quote_status(
+                                offers=firecrawl_offers,
+                                structured_count=fc_structured,
+                            ),
                             diagnosis=fc_diag,
                         )
                         if should_replace:
@@ -592,6 +637,7 @@ class LiveQuoteService:
                     offer_count=len(item.offers),
                     structured_offer_count=item.structured_count,
                     modes=sorted({str(o.raw_payload.get("mode", "parsed")) for o in item.offers}),
+                    status=item.status,
                     diagnosis=f"{item.diagnosis}; fallback={item.fallback_count}; match={item.match_score}",
                 )
                 for item in attempts
@@ -600,8 +646,10 @@ class LiveQuoteService:
             if selected_url is None and attempts:
                 selected_url = attempts[0].url
             diagnosis = "no candidate URL resolved"
+            status = QuoteStatus.NO_OFFERS
             if attempts:
-                diagnosis = "all attempts failed (see attempts diagnosis)"
+                status = self._aggregate_attempt_status(attempts)
+                diagnosis = "; ".join(dict.fromkeys(item.diagnosis for item in attempts))
             if on_progress:
                 await on_progress(
                     platform_key,
@@ -615,6 +663,7 @@ class LiveQuoteService:
                 )
             return LivePlatformResult(
                 platform=platform,
+                status=status,
                 selected_url=selected_url,
                 diagnosis=diagnosis,
                 attempts=attempt_rows,
@@ -628,6 +677,7 @@ class LiveQuoteService:
                 offer_count=len(item.offers),
                 structured_offer_count=item.structured_count,
                 modes=sorted({str(o.raw_payload.get("mode", "parsed")) for o in item.offers}),
+                status=item.status,
                 diagnosis=f"{item.diagnosis}; fallback={item.fallback_count}; match={item.match_score}",
             )
             for item in attempts
@@ -683,6 +733,7 @@ class LiveQuoteService:
             )
         return LivePlatformResult(
             platform=platform,
+            status=best.status,
             selected_url=best.url,
             selected_checkin=best.request.checkin,
             selected_checkout=best.request.checkout,
@@ -822,12 +873,39 @@ class LiveQuoteService:
         if structured_count > 0:
             return "structured offers captured"
         if not offers:
-            if platform == Platform.TRIP:
-                return "no offers; trip anti-bot or API blocked"
-            return "no offers captured"
+            return "no offers captured; availability could not be determined"
 
         modes = sorted({str(item.raw_payload.get("mode", "parsed")) for item in offers})
         return f"fallback only ({', '.join(modes)})"
+
+    def _quote_status(self, *, offers: list, structured_count: int) -> QuoteStatus:
+        if structured_count > 0 or (self.settings.demo_mode and offers):
+            return QuoteStatus.SUCCESS
+        if offers:
+            return QuoteStatus.PARSE_FAILED
+        return QuoteStatus.NO_OFFERS
+
+    @staticmethod
+    def _exception_status(exc: Exception) -> QuoteStatus:
+        if isinstance(exc, AccessBlockedError):
+            return QuoteStatus.ACCESS_BLOCKED
+        if isinstance(exc, SoldOutError):
+            return QuoteStatus.SOLD_OUT
+        if isinstance(exc, ParseFailedError):
+            return QuoteStatus.PARSE_FAILED
+        return QuoteStatus.ERROR
+
+    @staticmethod
+    def _aggregate_attempt_status(attempts: list[AttemptState]) -> QuoteStatus:
+        priority = (
+            QuoteStatus.ACCESS_BLOCKED,
+            QuoteStatus.PARSE_FAILED,
+            QuoteStatus.SOLD_OUT,
+            QuoteStatus.ERROR,
+            QuoteStatus.NO_OFFERS,
+        )
+        statuses = {attempt.status for attempt in attempts}
+        return next((status for status in priority if status in statuses), QuoteStatus.UNKNOWN)
 
     def _offer_match_score(self, *, hotel_name: str, offers: list) -> int:
         target = {token for token in re.findall(r"[a-z0-9]+", hotel_name.lower()) if len(token) >= 3}

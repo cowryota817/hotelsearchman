@@ -6,6 +6,7 @@ from decimal import Decimal
 from playwright.async_api import async_playwright
 
 from hotelrate.collectors.base import BaseCollector
+from hotelrate.collectors.errors import ParseFailedError, SoldOutError
 from hotelrate.core.market_locale import agoda_locale_path_prefix, agoda_should_prepend_locale_prefix
 from hotelrate.schemas import Platform, RawRateOffer, SearchRequest
 
@@ -34,12 +35,17 @@ class AgodaCollector(BaseCollector):
         if self.settings.demo_mode:
             return [self.build_demo_offer(request, low=70, high=280)]
         offers = await self._fetch_live_rates(request)
-        return [
+        structured_offers = [
             offer
             for offer in offers
             if str(offer.raw_payload.get("mode", "")).lower()
             not in {"text_fallback", "firecrawl_fallback", "url_fallback"}
         ]
+        if offers and not structured_offers:
+            raise ParseFailedError(
+                "agoda displayed possible prices but structured rate parsing failed"
+            )
+        return structured_offers
 
     async def _fetch_live_rates(self, request: SearchRequest) -> list[RawRateOffer]:
         url = self._build_search_url(request)
@@ -69,6 +75,9 @@ class AgodaCollector(BaseCollector):
                     offers = await self._parse_html_prices(page=page, request=request)
                 if not offers and not sold_out_detected:
                     offers = await self.parse_text_price_fallback(page=page, request=request, max_offers=6)
+
+                if not offers and sold_out_detected:
+                    raise SoldOutError("agoda explicitly reported sold out for these dates")
 
                 self.logger.info(
                     "agoda crawl url=%s payloads=%d offers=%d",

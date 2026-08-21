@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, unquote_plus, urlparse
 from playwright.async_api import async_playwright
 
 from hotelrate.collectors.base import BaseCollector
+from hotelrate.collectors.errors import AccessBlockedError, ParseFailedError
 from hotelrate.core.market_locale import trip_locale_query_value
 from hotelrate.schemas import Platform, RawRateOffer, SearchRequest
 
@@ -48,10 +49,17 @@ class TripCollector(BaseCollector):
                 )
                 signin_redirected = self._is_signin_redirect(page.url)
                 offers = self._parse_structured_offers(request=request, payloads=payloads)
+                offer_signals = False
                 if not offers:
                     offers = await self.parse_ld_json_fallback(page=page, request=request, max_offers=10)
-                if not offers and not signin_redirected and await self._has_offer_signals(page=page, request=request):
-                    offers = await self.parse_text_price_fallback(page=page, request=request, max_offers=6)
+                if not offers and not signin_redirected:
+                    offer_signals = await self._has_offer_signals(page=page, request=request)
+                    if offer_signals:
+                        offers = await self.parse_text_price_fallback(
+                            page=page,
+                            request=request,
+                            max_offers=6,
+                        )
 
                 spider_error = self._find_spider_error_code(payloads)
                 if spider_error is not None:
@@ -65,6 +73,14 @@ class TripCollector(BaseCollector):
                         self.logger.warning(
                             "trip redirected to sign-in; set PLAYWRIGHT_USER_DATA_DIR and run trip login warmup script"
                         )
+                if not offers and (signin_redirected or spider_error is not None):
+                    raise AccessBlockedError(
+                        "trip access blocked or redirected to sign-in"
+                    )
+                if not offers and offer_signals:
+                    raise ParseFailedError(
+                        "trip displayed rate signals but structured rate parsing failed"
+                    )
                 self.logger.info(
                     "trip crawl url=%s payloads=%d offers=%d",
                     url,

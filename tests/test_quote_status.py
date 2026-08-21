@@ -1,0 +1,103 @@
+from __future__ import annotations
+
+from datetime import date
+
+import pytest
+
+from hotelrate.collectors.agoda.collector import AgodaCollector
+from hotelrate.collectors.errors import AccessBlockedError
+from hotelrate.config import Settings
+from hotelrate.schemas import LiveQuoteRequest, Platform, QuoteStatus, SearchRequest
+from hotelrate.services.live_quote_service import AttemptState, LiveQuoteService
+
+
+def test_agoda_sold_out_signal_requires_explicit_payload_flag() -> None:
+    collector = AgodaCollector(Settings(_env_file=None, demo_mode=False))
+    payloads = [
+        {
+            "url": "https://www.agoda.com/api/v1/property/room-grid",
+            "data": {"isSoldOut": True, "rooms": []},
+        }
+    ]
+
+    assert collector._has_sold_out_signal(payloads) is True
+    assert collector._has_sold_out_signal([]) is False
+
+
+def test_status_classifier_does_not_treat_empty_result_as_sold_out() -> None:
+    service = LiveQuoteService(Settings(_env_file=None, demo_mode=False))
+
+    assert service._quote_status(offers=[], structured_count=0) == QuoteStatus.NO_OFFERS
+    assert service._exception_status(AccessBlockedError("blocked")) == QuoteStatus.ACCESS_BLOCKED
+
+
+def test_attempt_status_priority_keeps_access_block_separate_from_sold_out() -> None:
+    request = LiveQuoteRequest(
+        hotel_name="Test Hotel",
+        checkin=date(2026, 9, 13),
+        checkout=date(2026, 9, 15),
+    )
+    attempts = [
+        AttemptState(
+            request=_search_request(request),
+            url="https://example.com/one",
+            offers=[],
+            structured_count=0,
+            fallback_count=0,
+            match_score=0,
+            status=QuoteStatus.SOLD_OUT,
+            diagnosis="sold out",
+        ),
+        AttemptState(
+            request=_search_request(request),
+            url="https://example.com/two",
+            offers=[],
+            structured_count=0,
+            fallback_count=0,
+            match_score=0,
+            status=QuoteStatus.ACCESS_BLOCKED,
+            diagnosis="blocked",
+        ),
+    ]
+
+    assert LiveQuoteService._aggregate_attempt_status(attempts) == QuoteStatus.ACCESS_BLOCKED
+
+
+def _search_request(request: LiveQuoteRequest) -> SearchRequest:
+    return SearchRequest(
+        platform_hotel_id="test",
+        platform_url="https://example.com",
+        checkin=request.checkin,
+        checkout=request.checkout,
+        adults=request.adults,
+        children=request.children,
+        currency=request.currency,
+        locale=request.locale,
+        market=request.market,
+    )
+
+
+@pytest.mark.asyncio
+async def test_live_result_exposes_access_block_status(monkeypatch) -> None:
+    service = LiveQuoteService(Settings(_env_file=None, demo_mode=False))
+
+    async def fake_discover(**kwargs):
+        return ["https://www.trip.com/hotels/detail/?hotelId=1"]
+
+    async def blocked_fetch(request):
+        raise AccessBlockedError("trip redirected to sign-in")
+
+    monkeypatch.setattr(service.discovery, "discover", fake_discover)
+    monkeypatch.setattr(service.collectors[Platform.TRIP], "fetch_rates", blocked_fetch)
+    response = await service.quote(
+        LiveQuoteRequest(
+            hotel_name="Test Hotel",
+            checkin=date(2026, 9, 13),
+            checkout=date(2026, 9, 15),
+            platforms=[Platform.TRIP],
+        )
+    )
+
+    assert response.results[0].status == QuoteStatus.ACCESS_BLOCKED
+    assert response.results[0].diagnosis == "trip redirected to sign-in"
+    assert response.results[0].attempts[0].status == QuoteStatus.ACCESS_BLOCKED
