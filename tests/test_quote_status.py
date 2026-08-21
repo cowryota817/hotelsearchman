@@ -65,6 +65,38 @@ def test_attempt_status_priority_keeps_access_block_separate_from_sold_out() -> 
     assert LiveQuoteService._aggregate_attempt_status(attempts) == QuoteStatus.ACCESS_BLOCKED
 
 
+def test_explicit_sold_out_wins_over_unreliable_fallback_parse() -> None:
+    request = LiveQuoteRequest(
+        hotel_name="Test Hotel",
+        checkin=date(2026, 9, 13),
+        checkout=date(2026, 9, 15),
+    )
+    attempts = [
+        AttemptState(
+            request=_search_request(request),
+            url="https://example.com/one",
+            offers=[],
+            structured_count=0,
+            fallback_count=0,
+            match_score=0,
+            status=QuoteStatus.SOLD_OUT,
+            diagnosis="explicitly sold out",
+        ),
+        AttemptState(
+            request=_search_request(request),
+            url="https://example.com/two",
+            offers=[],
+            structured_count=0,
+            fallback_count=1,
+            match_score=0,
+            status=QuoteStatus.PARSE_FAILED,
+            diagnosis="unreliable fallback text",
+        ),
+    ]
+
+    assert LiveQuoteService._aggregate_attempt_status(attempts) == QuoteStatus.SOLD_OUT
+
+
 def _search_request(request: LiveQuoteRequest) -> SearchRequest:
     return SearchRequest(
         platform_hotel_id="test",
@@ -143,4 +175,6 @@ def test_trip_total_price_is_marked_as_stay_total() -> None:
     offers = collector._parse_room_list_oversea_payloads(request=request, payloads=payloads)
 
     assert offers[0].final_price == Decimal("36300.00")
+    assert offers[0].base_price == Decimal("33000.00")
+    assert offers[0].tax_fee == Decimal("3300.00")
     assert offers[0].raw_payload["price_basis"] == "stay_total"

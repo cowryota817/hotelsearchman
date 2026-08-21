@@ -182,17 +182,25 @@ class TripCollector(BaseCollector):
                 )
                 final_price = total_price or display_price
                 price_basis = "stay_total" if total_price is not None else "unknown"
-                # quantityDays = number of nights, NOT price — do not use for base_price
-                base_price = (
-                    self._extract_decimal_path(raw_sale, ("priceInfo", "price"))
-                    or self._extract_decimal_path(raw_sale, ("priceInfo", "displayPrice"))
-                    or self._extract_decimal_path(raw_sale, ("priceDetail", "priceInfo", "totalPrice", "content"))
-                )
                 tax_fee = (
                     self._extract_decimal_path(raw_sale, ("totalPriceInfo", "payTax", "price"))
                     or self._extract_decimal_path(raw_sale, ("totalPriceInfo", "payTax", "content"))
                     or Decimal("0")
                 )
+                # priceInfo.price/displayPrice can be a per-night amount while
+                # totalPriceInfo.total is for the full stay. Keep base and tax
+                # on the same stay-total basis whenever a total is available.
+                if total_price is not None:
+                    base_price = max(total_price - tax_fee, Decimal("0"))
+                else:
+                    base_price = (
+                        self._extract_decimal_path(raw_sale, ("priceInfo", "price"))
+                        or self._extract_decimal_path(raw_sale, ("priceInfo", "displayPrice"))
+                        or self._extract_decimal_path(
+                            raw_sale,
+                            ("priceDetail", "priceInfo", "totalPrice", "content"),
+                        )
+                    )
 
                 if final_price is None and base_price is None:
                     continue

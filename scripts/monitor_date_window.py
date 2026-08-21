@@ -10,7 +10,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from hotelrate.config import Settings
-from hotelrate.schemas import DateWindowQuoteRequest, Platform
+from hotelrate.schemas import DateWindowQuoteRequest, Platform, PriceBasis
 from hotelrate.services import LiveQuoteService
 from hotelrate.services.price_monitor import detect_change
 
@@ -104,13 +104,18 @@ def _format_alert(event: str, message: str, snapshot: dict) -> str:
     lines = [f"[{event}] {snapshot['hotel_name']}", message]
     best = snapshot.get("best")
     if best:
+        basis_labels = {
+            PriceBasis.STAY_TOTAL.value: "宿泊期間の合計",
+            PriceBasis.PER_NIGHT.value: "1泊単価",
+            PriceBasis.UNKNOWN.value: "料金単位を確認できず",
+        }
         lines.extend(
             [
                 f"日程: {best['checkin']} ～ {best['checkout']}",
                 f"サイト: {best['platform']}",
                 f"料金: {best['currency']} {best['final_price']}",
                 f"部屋: {best['room_name']}",
-                f"料金単位: {best['price_basis']}",
+                f"料金単位: {basis_labels.get(best['price_basis'], best['price_basis'])}",
                 f"URL: {best.get('source_url') or '-'}",
             ]
         )

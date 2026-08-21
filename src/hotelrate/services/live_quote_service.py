@@ -658,7 +658,10 @@ class LiveQuoteService:
             status = QuoteStatus.NO_OFFERS
             if attempts:
                 status = self._aggregate_attempt_status(attempts)
-                diagnosis = "; ".join(dict.fromkeys(item.diagnosis for item in attempts))
+                matching_diagnoses = [
+                    item.diagnosis for item in attempts if item.status == status
+                ]
+                diagnosis = "; ".join(dict.fromkeys(matching_diagnoses))
             if on_progress:
                 await on_progress(
                     platform_key,
@@ -717,7 +720,7 @@ class LiveQuoteService:
                     currency=offer.currency,
                     meal_plan=offer.meal_plan,
                     cancellation_policy=offer.cancellation_policy,
-                    source_url=offer.source_url,
+                    source_url=best.request.platform_url or offer.source_url,
                     mode=mode,
                     price_basis=price_basis,
                     nights=nights,
@@ -928,8 +931,8 @@ class LiveQuoteService:
     def _aggregate_attempt_status(attempts: list[AttemptState]) -> QuoteStatus:
         priority = (
             QuoteStatus.ACCESS_BLOCKED,
-            QuoteStatus.PARSE_FAILED,
             QuoteStatus.SOLD_OUT,
+            QuoteStatus.PARSE_FAILED,
             QuoteStatus.ERROR,
             QuoteStatus.NO_OFFERS,
         )
