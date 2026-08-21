@@ -94,6 +94,19 @@ PRICE_BASIS_LABELS = {
 }
 
 
+def _print_offer_details(offer, *, indent: str = "- ") -> None:
+    print(f"{indent}部屋: {offer.room_name}")
+    print(f"{indent}食事: {offer.meal_plan or '情報なし'}")
+    print(f"{indent}キャンセル: {offer.cancellation_policy or '情報なし'}")
+    print(f"{indent}基本料金: {_price(offer.base_price, offer.currency)}")
+    print(f"{indent}税・サービス料: {_price(offer.tax_fee, offer.currency)}")
+    print(f"{indent}最終料金: {_price(offer.final_price, offer.currency)}")
+    print(f"{indent}料金単位: {PRICE_BASIS_LABELS[offer.price_basis]}")
+    if offer.nightly_price is not None:
+        print(f"{indent}1泊換算: {_price(offer.nightly_price, offer.currency)}")
+    print(f"{indent}取得元: {offer.source_url or '情報なし'}")
+
+
 def print_result(response) -> None:
     print(f"\n{response.request.hotel_name} — {response.request.nights}泊の候補")
     print("チェックイン  チェックアウト  最安サイト       料金")
@@ -117,16 +130,7 @@ def print_result(response) -> None:
             f"{best.platform.value} / {_price(best.final_price, best.currency)}"
         )
         print("\n最安料金の根拠:")
-        print(f"- 部屋: {best.room_name}")
-        print(f"- 食事: {best.meal_plan or '情報なし'}")
-        print(f"- キャンセル: {best.cancellation_policy or '情報なし'}")
-        print(f"- 基本料金: {_price(best.base_price, best.currency)}")
-        print(f"- 税・サービス料: {_price(best.tax_fee, best.currency)}")
-        print(f"- 最終料金: {_price(best.final_price, best.currency)}")
-        print(f"- 料金単位: {PRICE_BASIS_LABELS[best.price_basis]}")
-        if best.nightly_price is not None:
-            print(f"- 1泊換算: {_price(best.nightly_price, best.currency)}")
-        print(f"- 取得元: {best.source_url or '情報なし'}")
+        _print_offer_details(best)
     else:
         print("期間内で比較可能な料金は見つかりませんでした。")
 
@@ -140,6 +144,16 @@ def print_result(response) -> None:
                 diagnosis = stay.diagnoses.get(platform, "").strip()
                 if diagnosis:
                     print(f"  詳細: {diagnosis}")
+
+    print("\n日程・サイト別料金詳細:")
+    for stay in response.stays:
+        print(f"{stay.checkin} ～ {stay.checkout}")
+        if not stay.offers:
+            print("- 比較可能な料金なし")
+            continue
+        for offer in stay.offers:
+            print(f"- {offer.platform.value}")
+            _print_offer_details(offer, indent="  ")
 
 
 async def run(args: argparse.Namespace) -> int:
