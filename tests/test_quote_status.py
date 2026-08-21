@@ -1,11 +1,13 @@
 from __future__ import annotations
 
 from datetime import date
+from decimal import Decimal
 
 import pytest
 
 from hotelrate.collectors.agoda.collector import AgodaCollector
 from hotelrate.collectors.errors import AccessBlockedError
+from hotelrate.collectors.trip.collector import TripCollector
 from hotelrate.config import Settings
 from hotelrate.schemas import LiveQuoteRequest, Platform, QuoteStatus, SearchRequest
 from hotelrate.services.live_quote_service import AttemptState, LiveQuoteService
@@ -101,3 +103,44 @@ async def test_live_result_exposes_access_block_status(monkeypatch) -> None:
     assert response.results[0].status == QuoteStatus.ACCESS_BLOCKED
     assert response.results[0].diagnosis == "trip redirected to sign-in"
     assert response.results[0].attempts[0].status == QuoteStatus.ACCESS_BLOCKED
+
+
+def test_trip_total_price_is_marked_as_stay_total() -> None:
+    collector = TripCollector(Settings(_env_file=None, demo_mode=False))
+    request = SearchRequest(
+        platform_hotel_id="1679128",
+        checkin=date(2026, 9, 13),
+        checkout=date(2026, 9, 15),
+        adults=2,
+        children=0,
+        currency="JPY",
+    )
+    payloads = [
+        {
+            "url": "https://www.trip.com/api/getHotelRoomListOversea",
+            "data": {
+                "data": {
+                    "physicRoomMap": {"1": {"name": "Japanese Room"}},
+                    "saleRoomMap": {
+                        "sale-1": {
+                            "physicalRoomId": 1,
+                            "totalPriceInfo": {
+                                "total": {"content": "36,300"},
+                                "payTax": {"content": "3,300"},
+                            },
+                            "priceInfo": {
+                                "price": "33,000",
+                                "displayPrice": "18,150",
+                                "currency": "JPY",
+                            },
+                        }
+                    },
+                }
+            },
+        }
+    ]
+
+    offers = collector._parse_room_list_oversea_payloads(request=request, payloads=payloads)
+
+    assert offers[0].final_price == Decimal("36300.00")
+    assert offers[0].raw_payload["price_basis"] == "stay_total"

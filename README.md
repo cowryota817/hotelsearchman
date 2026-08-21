@@ -150,6 +150,41 @@ python scripts/date_window_quote.py --live --hotel "下呂温泉 小川屋" --ci
 | 料金なし・判定不能 | 料金を取得できた根拠も満室と判断できる根拠もない |
 | 未確認URLのためスキップ | 別ホテルとの誤照合防止のため検索対象外 |
 
+料金を取得できた場合は、部屋名、食事、キャンセル条件、基本料金、税・サービス料、
+最終料金、料金単位、1泊換算額、取得元URLも表示します。OTAのレスポンスから宿泊期間の
+合計だと確認できない場合は、推測せず「料金単位を確認できず」と表示します。
+
+小川屋本館についてはBooking.comの正規掲載を確認できていません。検索に出る
+`Gero Onsen Ogawaya - Vacation STAY 83607v/83608v`は別在庫単位のため、
+本館の比較URLとして登録していません。
+
+### 価格を継続監視する
+
+まず手動で監視処理を確認します。
+
+```powershell
+python scripts/monitor_date_window.py --hotel "下呂温泉 小川屋" --city "下呂" --window-start 2026-09-13 --window-end 2026-09-18 --nights 2
+```
+
+前回の最安値は`reports/price_monitor_state.json`、全履歴は
+`reports/price_monitor_history.jsonl`、最新の判定は`reports/latest_price_alert.txt`へ保存されます。
+値下がり、新規空室、料金消失、最安日程・サイトの変化を検知します。
+
+毎日9時にWindowsタスクスケジューラで実行する場合:
+
+```powershell
+powershell -ExecutionPolicy Bypass -File scripts/register_windows_monitor.ps1 -Time "09:00"
+```
+
+登録確認:
+
+```powershell
+Get-ScheduledTask -TaskName "HotelSearchman-PriceMonitor"
+```
+
+監視処理はローカルファイルまでを担当します。LINE通知はMessaging APIのチャネルアクセストークンと
+送信先IDが必要なため、認証情報をリポジトリへ保存せず後段で接続します。
+
 ---
 
 ## Connect to AI Agents

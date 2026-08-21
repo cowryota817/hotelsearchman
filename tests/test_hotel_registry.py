@@ -6,7 +6,7 @@ from datetime import date
 import pytest
 
 from hotelrate.config import Settings
-from hotelrate.schemas import LiveQuoteRequest, Platform
+from hotelrate.schemas import LiveQuoteRequest, Platform, QuoteStatus
 from hotelrate.services.hotel_registry import HotelRegistry
 from hotelrate.services.live_quote_service import LiveQuoteService
 
@@ -22,6 +22,9 @@ def _write_registry(tmp_path) -> str:
                         "city": "下呂",
                         "aliases": ["小川屋", "Gero Onsen Ogawaya"],
                         "strict": True,
+                        "unavailable_platforms": {
+                            "booking": "No verified main-property listing",
+                        },
                         "urls": {
                             "trip": "https://jp.trip.com/hotels/gero-hotel-detail-1/ogawaya/",
                             "booking": "https://example.com/not-booking",
@@ -45,6 +48,9 @@ def test_registry_resolves_alias_and_validates_domains(tmp_path) -> None:
     assert match.canonical_name == "下呂温泉 小川屋"
     assert match.strict is True
     assert set(match.urls) == {"trip"}
+    assert match.unavailable_platforms == {
+        "booking": "No verified main-property listing",
+    }
 
 
 def test_registry_does_not_match_a_different_city(tmp_path) -> None:
@@ -77,5 +83,6 @@ async def test_strict_registry_skips_platform_without_verified_url(tmp_path, mon
     response = await service.quote(request)
 
     assert response.results[0].platform == Platform.BOOKING
-    assert response.results[0].diagnosis == "skipped: no verified hotel URL for this platform"
+    assert response.results[0].status == QuoteStatus.NOT_LISTED
+    assert response.results[0].diagnosis == "No verified main-property listing"
     assert response.results[0].attempts == []

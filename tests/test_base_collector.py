@@ -266,7 +266,7 @@ class TestBuildDemoOffer:
         offer = c.build_demo_offer(request, low=80, high=260)
         assert offer.platform == Platform.TRIP
         assert offer.room_name == "Standard Room"
-        assert offer.raw_payload == {"mode": "demo"}
+        assert offer.raw_payload == {"mode": "demo", "price_basis": "stay_total"}
         assert offer.base_price > 0
         assert offer.final_price > offer.base_price  # includes tax
 

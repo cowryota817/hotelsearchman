@@ -9,7 +9,7 @@ from datetime import date
 from pathlib import Path
 
 from hotelrate.config import Settings
-from hotelrate.schemas import DateWindowQuoteRequest, Platform, QuoteStatus
+from hotelrate.schemas import DateWindowQuoteRequest, Platform, PriceBasis, QuoteStatus
 from hotelrate.services import LiveQuoteService
 
 
@@ -44,6 +44,11 @@ def parse_args() -> argparse.Namespace:
         action="store_true",
         help="実サイトを検索する（省略時はデモ料金）",
     )
+    parser.add_argument(
+        "--debug",
+        action="store_true",
+        help="Trip・Booking・Agodaの取得JSONをreportsに保存する",
+    )
     parser.add_argument("--out", type=Path, help="結果JSONの保存先")
     return parser.parse_args()
 
@@ -76,9 +81,16 @@ STATUS_LABELS = {
     QuoteStatus.ACCESS_BLOCKED: "アクセス拒否・要ログイン",
     QuoteStatus.PARSE_FAILED: "料金解析失敗",
     QuoteStatus.NO_OFFERS: "料金なし・判定不能",
+    QuoteStatus.NOT_LISTED: "対象ホテルの正規掲載を確認できず",
     QuoteStatus.SKIPPED: "未確認URLのためスキップ",
     QuoteStatus.ERROR: "取得エラー",
     QuoteStatus.UNKNOWN: "判定不能",
+}
+
+PRICE_BASIS_LABELS = {
+    PriceBasis.STAY_TOTAL: "宿泊期間の合計",
+    PriceBasis.PER_NIGHT: "1泊単価",
+    PriceBasis.UNKNOWN: "料金単位を確認できず",
 }
 
 
@@ -104,6 +116,17 @@ def print_result(response) -> None:
             f"期間内最安: {best.checkin} ～ {best.checkout} / "
             f"{best.platform.value} / {_price(best.final_price, best.currency)}"
         )
+        print("\n最安料金の根拠:")
+        print(f"- 部屋: {best.room_name}")
+        print(f"- 食事: {best.meal_plan or '情報なし'}")
+        print(f"- キャンセル: {best.cancellation_policy or '情報なし'}")
+        print(f"- 基本料金: {_price(best.base_price, best.currency)}")
+        print(f"- 税・サービス料: {_price(best.tax_fee, best.currency)}")
+        print(f"- 最終料金: {_price(best.final_price, best.currency)}")
+        print(f"- 料金単位: {PRICE_BASIS_LABELS[best.price_basis]}")
+        if best.nightly_price is not None:
+            print(f"- 1泊換算: {_price(best.nightly_price, best.currency)}")
+        print(f"- 取得元: {best.source_url or '情報なし'}")
     else:
         print("期間内で比較可能な料金は見つかりませんでした。")
 
@@ -113,10 +136,20 @@ def print_result(response) -> None:
         for platform, status in stay.statuses.items():
             label = STATUS_LABELS.get(status, STATUS_LABELS[QuoteStatus.UNKNOWN])
             print(f"- {platform}: {label}")
+            if status != QuoteStatus.SUCCESS:
+                diagnosis = stay.diagnoses.get(platform, "").strip()
+                if diagnosis:
+                    print(f"  詳細: {diagnosis}")
 
 
 async def run(args: argparse.Namespace) -> int:
-    settings = Settings(_env_file=".env", demo_mode=not args.live)
+    settings = Settings(
+        _env_file=".env",
+        demo_mode=not args.live,
+        trip_debug_save_json=args.debug,
+        booking_debug_save_json=args.debug,
+        agoda_debug_save_json=args.debug,
+    )
     service = LiveQuoteService(settings)
     request = DateWindowQuoteRequest(
         hotel_name=args.hotel,

@@ -131,7 +131,7 @@ class BaseCollector(ABC):
             adults=request.adults,
             children=request.children,
             source_url=request.platform_url,
-            raw_payload={"mode": "demo"},
+            raw_payload={"mode": "demo", "price_basis": "stay_total"},
         )
 
     def _deterministic_price(self, request: SearchRequest, low: int, high: int) -> Decimal:

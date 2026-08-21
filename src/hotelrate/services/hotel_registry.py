@@ -14,6 +14,7 @@ class HotelRegistryMatch:
     canonical_name: str
     city: str
     urls: dict[str, str]
+    unavailable_platforms: dict[str, str]
     strict: bool
 
 
@@ -50,10 +51,12 @@ class HotelRegistry:
                     continue
 
             urls = self._validated_urls(entry.get("urls", {}))
+            unavailable_platforms = self._platform_notes(entry.get("unavailable_platforms", {}))
             return HotelRegistryMatch(
                 canonical_name=canonical_name or hotel_name,
                 city=entry_city,
                 urls=urls,
+                unavailable_platforms=unavailable_platforms,
                 strict=bool(entry.get("strict", False)),
             )
         return None
@@ -88,6 +91,17 @@ class HotelRegistry:
             if not any(hostname == domain or hostname.endswith(f".{domain}") for domain in domains):
                 continue
             valid[platform] = url
+        return valid
+
+    def _platform_notes(self, raw_notes: object) -> dict[str, str]:
+        if not isinstance(raw_notes, dict):
+            return {}
+        valid: dict[str, str] = {}
+        for key, value in raw_notes.items():
+            platform = str(key).strip().lower()
+            note = str(value).strip()
+            if platform in self.PLATFORM_DOMAINS and note:
+                valid[platform] = note
         return valid
 
     @staticmethod

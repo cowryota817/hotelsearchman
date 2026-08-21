@@ -169,11 +169,19 @@ class TripCollector(BaseCollector):
                 if not room_name:
                     continue
 
-                final_price = (
+                total_price = (
                     self._extract_decimal_path(raw_sale, ("totalPriceInfo", "total", "content"))
-                    or self._extract_decimal_path(raw_sale, ("priceDetail", "priceInfo", "totalPrice", "content"))
-                    or self._extract_decimal_path(raw_sale, ("priceInfo", "displayPrice"))
+                    or self._extract_decimal_path(
+                        raw_sale,
+                        ("priceDetail", "priceInfo", "totalPrice", "content"),
+                    )
                 )
+                display_price = self._extract_decimal_path(
+                    raw_sale,
+                    ("priceInfo", "displayPrice"),
+                )
+                final_price = total_price or display_price
+                price_basis = "stay_total" if total_price is not None else "unknown"
                 # quantityDays = number of nights, NOT price — do not use for base_price
                 base_price = (
                     self._extract_decimal_path(raw_sale, ("priceInfo", "price"))
@@ -225,6 +233,7 @@ class TripCollector(BaseCollector):
                         source_url=url or request.platform_url,
                         raw_payload={
                             "mode": "trip_room_list_oversea",
+                            "price_basis": price_basis,
                             "sale_key": str(sale_key),
                         },
                     )

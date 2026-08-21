@@ -13,6 +13,7 @@ from hotelrate.schemas import (
     LivePlatformResult,
     LiveQuoteResponse,
     Platform,
+    PriceBasis,
     QuoteStatus,
 )
 from hotelrate.services.live_quote_service import LiveQuoteService
@@ -67,6 +68,9 @@ async def test_quote_date_window_selects_best_platform_and_stay(monkeypatch) -> 
                             tax_fee=Decimal("0"),
                             currency="JPY",
                             mode="structured_api",
+                            price_basis=PriceBasis.STAY_TOTAL,
+                            nights=2,
+                            nightly_price=Decimal(amount) / 2,
                         )
                     ],
                 )
@@ -97,6 +101,8 @@ async def test_quote_date_window_selects_best_platform_and_stay(monkeypatch) -> 
     assert response.best_overall.checkin == date(2026, 9, 15)
     assert response.best_overall.checkout == date(2026, 9, 17)
     assert response.best_overall.final_price == Decimal("39800")
+    assert response.best_overall.price_basis == PriceBasis.STAY_TOTAL
+    assert response.best_overall.nightly_price == Decimal("19900")
 
 
 @pytest.mark.asyncio

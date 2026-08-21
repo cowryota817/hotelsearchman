@@ -15,8 +15,15 @@ class QuoteStatus(str, Enum):
     ACCESS_BLOCKED = "access_blocked"
     PARSE_FAILED = "parse_failed"
     NO_OFFERS = "no_offers"
+    NOT_LISTED = "not_listed"
     SKIPPED = "skipped"
     ERROR = "error"
+    UNKNOWN = "unknown"
+
+
+class PriceBasis(str, Enum):
+    STAY_TOTAL = "stay_total"
+    PER_NIGHT = "per_night"
     UNKNOWN = "unknown"
 
 
@@ -63,6 +70,9 @@ class LiveOffer(BaseModel):
     cancellation_policy: str | None = None
     source_url: str | None = None
     mode: str = "parsed"
+    price_basis: PriceBasis = PriceBasis.UNKNOWN
+    nights: int = Field(default=1, ge=1)
+    nightly_price: Decimal | None = None
 
 
 class LiveAttempt(BaseModel):
@@ -147,6 +157,9 @@ class DateWindowOffer(BaseModel):
     source_url: str | None = None
     mode: str = "parsed"
     structured: bool = True
+    price_basis: PriceBasis = PriceBasis.UNKNOWN
+    nights: int = Field(default=1, ge=1)
+    nightly_price: Decimal | None = None
 
 
 class DateWindowStayResult(BaseModel):

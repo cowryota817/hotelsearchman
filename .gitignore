@@ -20,3 +20,6 @@ reports/google_runtime_*.json
 reports/nightly_quote_report.json
 reports/live_*.json
 reports/url_mapping_cache.json
+reports/price_monitor_state.json
+reports/price_monitor_history.jsonl
+reports/latest_price_alert.txt

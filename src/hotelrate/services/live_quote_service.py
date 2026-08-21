@@ -7,6 +7,7 @@ import time
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
+from decimal import Decimal
 from typing import Any
 
 from hotelrate.collectors import AgodaCollector, BookingCollector, GoogleHotelsCollector, TripCollector
@@ -25,6 +26,7 @@ from hotelrate.schemas import (
     LiveQuoteRequest,
     LiveQuoteResponse,
     Platform,
+    PriceBasis,
     QuoteStatus,
     SearchRequest,
 )
@@ -307,6 +309,9 @@ class LiveQuoteService:
                             source_url=offer.source_url,
                             mode=offer.mode,
                             structured=structured,
+                            price_basis=offer.price_basis,
+                            nights=offer.nights,
+                            nightly_price=offer.nightly_price,
                         )
                     )
                 if candidates:
@@ -361,7 +366,11 @@ class LiveQuoteService:
             request.verified_urls_only or bool(registry_match and registry_match.strict)
         )
         if verified_only and not known_url:
-            diagnosis = "skipped: no verified hotel URL for this platform"
+            unavailable_note = ""
+            if registry_match:
+                unavailable_note = registry_match.unavailable_platforms.get(platform.value, "")
+            status = QuoteStatus.NOT_LISTED if unavailable_note else QuoteStatus.SKIPPED
+            diagnosis = unavailable_note or "skipped: no verified hotel URL for this platform"
             if on_progress:
                 await on_progress(
                     platform_key,
@@ -376,7 +385,7 @@ class LiveQuoteService:
                 )
             return LivePlatformResult(
                 platform=platform,
-                status=QuoteStatus.SKIPPED,
+                status=status,
                 diagnosis=diagnosis,
             )
 
@@ -683,25 +692,38 @@ class LiveQuoteService:
             for item in attempts
         ]
 
-        offer_rows = [
-            LiveOffer(
-                room_name=offer.room_name,
-                final_price=offer.final_price,
-                base_price=offer.base_price,
-                tax_fee=offer.tax_fee,
-                currency=offer.currency,
-                meal_plan=offer.meal_plan,
-                cancellation_policy=offer.cancellation_policy,
-                source_url=offer.source_url,
-                mode=str(offer.raw_payload.get("mode", "parsed")),
+        offer_rows: list[LiveOffer] = []
+        for offer in best.offers[:10]:
+            mode = str(offer.raw_payload.get("mode", "parsed"))
+            if platform == Platform.AGODA and mode.lower() in {
+                "text_fallback",
+                "firecrawl_fallback",
+                "url_fallback",
+            }:
+                continue
+            nights = max((best.request.checkout - best.request.checkin).days, 1)
+            price_basis = self._price_basis(offer.raw_payload.get("price_basis"))
+            nightly_price = None
+            if price_basis == PriceBasis.STAY_TOTAL:
+                nightly_price = (offer.final_price / nights).quantize(Decimal("0.01"))
+            elif price_basis == PriceBasis.PER_NIGHT:
+                nightly_price = offer.final_price
+            offer_rows.append(
+                LiveOffer(
+                    room_name=offer.room_name,
+                    final_price=offer.final_price,
+                    base_price=offer.base_price,
+                    tax_fee=offer.tax_fee,
+                    currency=offer.currency,
+                    meal_plan=offer.meal_plan,
+                    cancellation_policy=offer.cancellation_policy,
+                    source_url=offer.source_url,
+                    mode=mode,
+                    price_basis=price_basis,
+                    nights=nights,
+                    nightly_price=nightly_price,
+                )
             )
-            for offer in best.offers[:10]
-            if not (
-                platform == Platform.AGODA
-                and str(offer.raw_payload.get("mode", "")).lower()
-                in {"text_fallback", "firecrawl_fallback", "url_fallback"}
-            )
-        ]
 
         if best.offers:
             try:
@@ -884,6 +906,13 @@ class LiveQuoteService:
         if offers:
             return QuoteStatus.PARSE_FAILED
         return QuoteStatus.NO_OFFERS
+
+    @staticmethod
+    def _price_basis(value: object) -> PriceBasis:
+        try:
+            return PriceBasis(str(value or "unknown"))
+        except ValueError:
+            return PriceBasis.UNKNOWN
 
     @staticmethod
     def _exception_status(exc: Exception) -> QuoteStatus:

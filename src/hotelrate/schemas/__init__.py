@@ -10,6 +10,7 @@ from hotelrate.schemas.live_quote import (
     LivePlatformResult,
     LiveQuoteRequest,
     LiveQuoteResponse,
+    PriceBasis,
     QuoteStatus,
 )
 from hotelrate.schemas.rate import NormalizedSnapshot, Platform, RawRateOffer, SearchRequest
@@ -25,6 +26,7 @@ __all__ = [
     "LivePlatformResult",
     "LiveQuoteResponse",
     "QuoteStatus",
+    "PriceBasis",
     "BatchQuoteRequest",
     "BatchQuoteResponse",
     "DateWindowQuoteRequest",
