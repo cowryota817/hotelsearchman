@@ -7,6 +7,7 @@ STATIC_DIR = Path(__file__).parents[1] / "src" / "hotelrate" / "apps" / "api" / 
 def test_web_app_assets_exist_and_use_local_api() -> None:
     html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
     script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+    styles = (STATIC_DIR / "app.css").read_text(encoding="utf-8")
 
     assert "ホテル料金サーチ" in html
     assert 'fetch(url, options)' in script
@@ -20,6 +21,8 @@ def test_web_app_assets_exist_and_use_local_api() -> None:
     assert "エリアから探す" in html
     assert "elements.hotelSelect.required = !areaMode" in script
     assert "elements.hotelSelect.disabled = areaMode" in script
-    assert "[hidden] { display: none !important; }" in (
-        STATIC_DIR / "app.css"
-    ).read_text(encoding="utf-8")
+    assert "[hidden] { display: none !important; }" in styles
+    assert '--font-ui: "Meiryo UI", Meiryo' in styles
+    assert "Noto Sans JP" not in styles
+    assert "Shippori Mincho" not in styles
+    assert "fonts.googleapis.com" not in styles

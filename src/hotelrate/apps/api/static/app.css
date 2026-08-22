@@ -1,6 +1,5 @@
-@import url("https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;500;600;700&family=Shippori+Mincho:wght@600;700&display=swap");
-
 :root {
+  --font-ui: "Meiryo UI", Meiryo, "Yu Gothic UI", system-ui, sans-serif;
   --ink: #173f3a;
   --ink-soft: #46645f;
   --paper: #f7f3ea;
@@ -25,7 +24,7 @@ body {
   background:
     radial-gradient(circle at 8% 0%, rgba(216, 109, 67, .09), transparent 28rem),
     linear-gradient(180deg, #fbf8f1 0%, var(--paper) 100%);
-  font-family: "Noto Sans JP", system-ui, sans-serif;
+  font-family: var(--font-ui);
   min-height: 100vh;
 }
 
@@ -49,10 +48,10 @@ button { color: inherit; }
 .brand { display: flex; gap: 12px; align-items: center; color: inherit; text-decoration: none; }
 .brand-mark {
   width: 44px; height: 44px; display: grid; place-items: center; border-radius: 14px;
-  color: #fff; background: var(--ink); font-family: "Shippori Mincho", serif; font-size: 21px;
+  color: #fff; background: var(--ink); font-family: var(--font-ui); font-size: 21px;
   box-shadow: 0 8px 20px rgba(23, 63, 58, .2);
 }
-.brand strong { display: block; font-family: "Shippori Mincho", serif; font-size: 18px; letter-spacing: .04em; }
+.brand strong { display: block; font-family: var(--font-ui); font-size: 18px; letter-spacing: .04em; }
 .brand small { display: block; margin-top: 2px; color: var(--ink-soft); font-size: 11px; }
 
 .page-shell {
@@ -67,7 +66,7 @@ button { color: inherit; }
 
 .search-panel { position: sticky; top: 116px; }
 .section-heading { margin-bottom: 28px; }
-.section-heading h1 { margin: 7px 0 12px; font: 700 clamp(30px, 4vw, 46px)/1.3 "Shippori Mincho", serif; letter-spacing: -.03em; }
+.section-heading h1 { margin: 7px 0 12px; font: 700 clamp(30px, 4vw, 46px)/1.3 var(--font-ui); letter-spacing: -.03em; }
 .section-heading > div > p:last-child { color: var(--ink-soft); line-height: 1.8; margin: 0; max-width: 36rem; }
 .eyebrow { margin: 0; color: var(--accent-dark); font-size: 11px; font-weight: 700; letter-spacing: .17em; }
 .local-badge { display: inline-block; margin-top: 18px; padding: 6px 10px; border-radius: 999px; background: var(--mint); color: var(--success); font-size: 11px; font-weight: 700; }
@@ -132,7 +131,7 @@ button { color: inherit; }
 .text-button:disabled { opacity: .4; cursor: not-allowed; }
 
 .empty-state, .loading-state { min-height: 540px; display: grid; place-content: center; justify-items: center; text-align: center; }
-.empty-state h2, .loading-state h2 { margin: 20px 0 8px; font: 700 24px "Shippori Mincho", serif; }
+.empty-state h2, .loading-state h2 { margin: 20px 0 8px; font: 700 24px var(--font-ui); }
 .empty-state p, .loading-state p { margin: 0; color: var(--ink-soft); line-height: 1.7; }
 .calendar-icon { width: 82px; height: 82px; border: 2px solid var(--ink); border-radius: 20px; position: relative; display: grid; place-items: center; background: var(--mint); }
 .calendar-icon::before { content: ""; position: absolute; top: 18px; left: 0; right: 0; border-top: 2px solid var(--ink); }
@@ -146,7 +145,7 @@ button { color: inherit; }
 .error-state p { margin: 6px 0 0; font-size: 13px; line-height: 1.6; }
 .best-card { padding: 24px; border-radius: 19px; background: var(--ink); color: #fff; display: flex; justify-content: space-between; gap: 20px; align-items: center; }
 .best-label { margin: 0 0 7px; color: #bcd5cc; font-size: 11px; font-weight: 700; letter-spacing: .12em; }
-.best-card h2 { margin: 0; font: 700 clamp(22px, 3vw, 32px) "Shippori Mincho", serif; }
+.best-card h2 { margin: 0; font: 700 clamp(22px, 3vw, 32px) var(--font-ui); }
 .best-room { max-width: 36rem; margin: 9px 0 0; color: #dbe8e3; font-size: 12px; line-height: 1.6; }
 .best-price-block { min-width: 180px; text-align: right; }
 .best-price-block strong { display: block; margin-top: 8px; font-size: clamp(25px, 3vw, 36px); }
@@ -154,7 +153,7 @@ button { color: inherit; }
 .platform-pill { display: inline-block; padding: 4px 9px; border-radius: 999px; background: rgba(255,255,255,.14); text-transform: capitalize; font-size: 11px; font-weight: 700; }
 
 .results-heading { margin: 30px 2px 14px; display: flex; justify-content: space-between; align-items: end; }
-.results-heading h2 { margin: 4px 0 0; font: 700 22px "Shippori Mincho", serif; }
+.results-heading h2 { margin: 4px 0 0; font: 700 22px var(--font-ui); }
 .results-heading > p { color: var(--ink-soft); font-size: 10px; }
 .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 15px; }
 table { width: 100%; border-collapse: collapse; min-width: 650px; background: #fff; }
@@ -182,7 +181,7 @@ td { padding: 15px 14px; border-top: 1px solid #e5e9e5; font-size: 13px; }
 dialog { width: min(700px, calc(100% - 28px)); max-height: calc(100vh - 30px); padding: 0; border: 0; border-radius: 22px; color: var(--ink); background: var(--card); box-shadow: 0 30px 90px rgba(15, 38, 34, .32); }
 dialog::backdrop { background: rgba(13, 32, 29, .55); backdrop-filter: blur(4px); }
 .dialog-heading { padding: 25px 28px 20px; display: flex; justify-content: space-between; border-bottom: 1px solid var(--line); }
-.dialog-heading h2 { margin: 6px 0 7px; font: 700 27px "Shippori Mincho", serif; }
+.dialog-heading h2 { margin: 6px 0 7px; font: 700 27px var(--font-ui); }
 .dialog-heading p:last-child { margin: 0; color: var(--ink-soft); font-size: 12px; line-height: 1.7; }
 .icon-button { width: 38px; height: 38px; border-radius: 50%; background: #edf1ee; font-size: 25px; line-height: 1; }
 .dialog-body { padding: 24px 28px; overflow-y: auto; max-height: calc(100vh - 230px); display: grid; gap: 18px; }
