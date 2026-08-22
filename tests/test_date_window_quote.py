@@ -237,3 +237,18 @@ async def test_quote_date_window_reports_no_matching_room(monkeypatch) -> None:
     assert response.best_overall is None
     assert response.stays[0].statuses["agoda"] == QuoteStatus.NO_OFFERS
     assert "部屋条件" in response.stays[0].diagnoses["agoda"]
+
+
+def test_outdoor_bath_filter_matches_room_scoped_plan_text() -> None:
+    service = LiveQuoteService(Settings(_env_file=None, demo_mode=False))
+
+    assert service._room_matches_filters(
+        "和室10畳",
+        ["露天風呂付き"],
+        "源泉かけ流しの客室露天風呂付きプラン",
+    )
+    assert not service._room_matches_filters(
+        "和室10畳",
+        ["露天風呂付き"],
+        "朝食付きプラン",
+    )

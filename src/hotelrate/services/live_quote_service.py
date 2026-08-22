@@ -322,7 +322,11 @@ class LiveQuoteService:
                         continue
                     if offer.final_price <= 0:
                         continue
-                    if not self._room_matches_filters(offer.room_name, request.room_filters):
+                    if not self._room_matches_filters(
+                        offer.room_name,
+                        request.room_filters,
+                        offer.room_filter_text,
+                    ):
                         continue
                     candidates.append(
                         DateWindowOffer(
@@ -376,10 +380,17 @@ class LiveQuoteService:
         )
 
     @classmethod
-    def _room_matches_filters(cls, room_name: str, filters: list[str]) -> bool:
+    def _room_matches_filters(
+        cls,
+        room_name: str,
+        filters: list[str],
+        room_filter_text: str = "",
+    ) -> bool:
         if not filters:
             return True
-        normalized_room = cls._normalize_room_text(room_name)
+        normalized_room = cls._normalize_room_text(
+            " ".join(value for value in (room_name, room_filter_text) if value)
+        )
         for raw_filter in filters:
             filter_name = raw_filter.strip()
             if not filter_name:
@@ -816,6 +827,7 @@ class LiveQuoteService:
             offer_rows.append(
                 LiveOffer(
                     room_name=offer.room_name,
+                    room_filter_text=self._offer_room_filter_text(offer),
                     final_price=offer.final_price,
                     base_price=offer.base_price,
                     tax_fee=offer.tax_fee,
@@ -870,6 +882,16 @@ class LiveQuoteService:
             offers=offer_rows,
             attempts=attempt_rows,
         )
+
+    @staticmethod
+    def _offer_room_filter_text(offer) -> str:
+        """Return only room/plan-scoped text, excluding hotel-wide facilities."""
+        values: list[str] = []
+        for key in ("plan_name", "room_filter_text", "snippet"):
+            value = offer.raw_payload.get(key)
+            if isinstance(value, str) and value.strip():
+                values.append(value.strip())
+        return " ".join(values)[:1200]
 
     def _resolve_known_url(
         self,

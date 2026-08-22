@@ -82,6 +82,7 @@ async def test_rakuten_collector_sums_same_plan_across_each_night(monkeypatch) -
     assert len(offers) == 1
     assert offers[0].final_price == Decimal("22000")
     assert offers[0].meal_plan == "朝食付き"
+    assert offers[0].raw_payload["plan_name"] == "朝食付きプラン"
     assert offers[0].raw_payload["price_basis"] == "stay_total"
     assert offers[0].raw_payload["daily_totals"] == ["10000", "12000"]
     assert calls == [

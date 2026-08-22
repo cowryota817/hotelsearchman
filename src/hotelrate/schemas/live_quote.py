@@ -73,6 +73,7 @@ class LiveQuoteRequest(BaseModel):
 
 class LiveOffer(BaseModel):
     room_name: str
+    room_filter_text: str = Field(default="", exclude=True)
     final_price: Decimal
     base_price: Decimal
     tax_fee: Decimal

@@ -244,6 +244,7 @@ class TripCollector(BaseCollector):
                             "mode": "trip_room_list_oversea",
                             "price_basis": price_basis,
                             "sale_key": str(sale_key),
+                            "room_filter_text": self._room_filter_text(raw_sale),
                         },
                     )
                 )
@@ -268,6 +269,40 @@ class TripCollector(BaseCollector):
                 if mapped:
                     return mapped
         return ""
+
+    @classmethod
+    def _room_filter_text(cls, raw_sale: dict[str, Any]) -> str:
+        """Extract room/plan feature text without using hotel-wide descriptions."""
+        feature_keys = (
+            "roomname",
+            "roomdesc",
+            "roomdescription",
+            "planname",
+            "saleroomname",
+            "feature",
+            "benefit",
+            "facility",
+            "tag",
+        )
+        values: list[str] = []
+
+        def visit(value: Any, key: str = "") -> None:
+            normalized_key = re.sub(r"[^a-z]", "", key.casefold())
+            selected = any(token in normalized_key for token in feature_keys)
+            if selected and isinstance(value, (str, int, float)):
+                text = str(value).strip()
+                if text:
+                    values.append(text)
+                return
+            if isinstance(value, dict):
+                for child_key, child_value in value.items():
+                    visit(child_value, str(child_key))
+            elif selected and isinstance(value, list):
+                for child in value:
+                    visit(child, key)
+
+        visit(raw_sale)
+        return " ".join(dict.fromkeys(values))[:1200]
 
     def _trip_meal_label(self, meal_info: Any) -> str | None:
         if not isinstance(meal_info, dict):

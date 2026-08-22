@@ -19,6 +19,7 @@ def test_web_app_assets_exist_and_use_local_api() -> None:
     assert "known_ids" in script
     assert "room_filters" in script
     assert "露天風呂付き" in html
+    assert "宿泊プラン名・客室の補足文" in html
     assert '"/meta/search/trip-area"' in script
     assert "エリアから探す" in html
     assert "楽天トラベル施設番号" in html
