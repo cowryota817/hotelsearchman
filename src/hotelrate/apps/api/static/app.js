@@ -50,6 +50,8 @@ function setSearchMode(mode) {
   $("#hotel-mode").setAttribute("aria-selected", areaMode ? "false" : "true");
   $("#area-mode").setAttribute("aria-selected", areaMode ? "true" : "false");
   $("#hotel-field").hidden = areaMode;
+  elements.hotelSelect.required = !areaMode;
+  elements.hotelSelect.disabled = areaMode;
   $("#destination-field").hidden = !areaMode;
   $("#destination").required = areaMode;
   $("#room-filter-section").hidden = areaMode;

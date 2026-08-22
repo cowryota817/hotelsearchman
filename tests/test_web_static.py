@@ -18,3 +18,5 @@ def test_web_app_assets_exist_and_use_local_api() -> None:
     assert "露天風呂付き" in html
     assert '"/meta/search/trip-area"' in script
     assert "エリアから探す" in html
+    assert "elements.hotelSelect.required = !areaMode" in script
+    assert "elements.hotelSelect.disabled = areaMode" in script
