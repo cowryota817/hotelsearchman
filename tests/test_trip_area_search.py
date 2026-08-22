@@ -35,10 +35,40 @@ def test_area_search_builds_every_stay_and_trip_query() -> None:
         (date(2026, 9, 16), date(2026, 9, 18)),
     ]
     query = parse_qs(
-        urlparse(TripAreaSearchService._build_search_url(request, *windows[0])).query
+        urlparse(
+            TripAreaSearchService._build_search_url(
+                request,
+                *windows[0],
+                city_id="20752",
+            )
+        ).query
     )
-    assert query["keyword"] == ["下呂"]
+    assert query["city"] == ["20752"]
     assert query["ages"] == ["4"]
+
+
+@pytest.mark.asyncio
+async def test_area_search_resolves_destination_to_trip_city_id() -> None:
+    class FakeResponse:
+        ok = True
+
+        async def json(self):
+            return {"results": [{"name": "福井駅", "cityId": 20752}]}
+
+    class FakeRequest:
+        async def post(self, url, **kwargs):
+            assert url == TripAreaSearchService.POI_SEARCH_URL
+            assert kwargs["data"]["key"] == "下呂"
+            return FakeResponse()
+
+    class FakeContext:
+        request = FakeRequest()
+
+    service = TripAreaSearchService(Settings(_env_file=None, demo_mode=False))
+
+    city_id = await service._resolve_city_id(FakeContext(), _request())
+
+    assert city_id == "20752"
 
 
 def test_area_search_rejects_too_many_candidate_stays() -> None:

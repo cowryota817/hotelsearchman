@@ -20,3 +20,6 @@ def test_web_app_assets_exist_and_use_local_api() -> None:
     assert "エリアから探す" in html
     assert "elements.hotelSelect.required = !areaMode" in script
     assert "elements.hotelSelect.disabled = areaMode" in script
+    assert "[hidden] { display: none !important; }" in (
+        STATIC_DIR / "app.css"
+    ).read_text(encoding="utf-8")

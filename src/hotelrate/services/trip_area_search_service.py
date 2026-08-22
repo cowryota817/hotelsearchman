@@ -7,7 +7,7 @@ from decimal import Decimal
 from typing import Any
 from urllib.parse import parse_qs, urlencode, urljoin, urlparse
 
-from playwright.async_api import Page, async_playwright
+from playwright.async_api import BrowserContext, Page, async_playwright
 
 from hotelrate.collectors.trip import TripCollector
 from hotelrate.config import Settings, get_settings
@@ -41,6 +41,7 @@ class TripAreaSearchService:
         "amount",
     }
     CURRENCY_KEYS = {"currency", "currencycode"}
+    POI_SEARCH_URL = "https://www.trip.com/restapi/soa2/14427/poiSearch"
 
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
@@ -70,9 +71,25 @@ class TripAreaSearchService:
                 context_request,
             )
             try:
+                city_id = await self._resolve_city_id(context, request)
+                if city_id is None:
+                    warnings.append(
+                        f"行き先「{request.destination}」をTrip.comの検索エリアに変換できませんでした"
+                    )
+                    return TripAreaSearchResponse(
+                        request=request,
+                        searched_stays=0,
+                        results=[],
+                        warnings=warnings,
+                    )
                 for checkin, checkout in stays:
                     page = await context.new_page()
-                    url = self._build_search_url(request, checkin, checkout)
+                    url = self._build_search_url(
+                        request,
+                        checkin,
+                        checkout,
+                        city_id=city_id,
+                    )
                     try:
                         payloads = await self.collector.capture_json_payloads(
                             page=page,
@@ -97,6 +114,10 @@ class TripAreaSearchService:
                                 checkout=checkout,
                             )
                         )
+                        if not candidates:
+                            warnings.append(
+                                f"{checkin}～{checkout}: {await self._diagnose_page(page)}"
+                            )
                     except Exception as exc:
                         warnings.append(f"{checkin}～{checkout}: {type(exc).__name__}")
                         candidates = []
@@ -131,9 +152,74 @@ class TripAreaSearchService:
 
     @staticmethod
     async def _after_load(page: Page) -> None:
+        try:
+            await page.wait_for_selector(
+                ".hotel-card, [data-testid*='hotel'], a[href*='hotel-detail']",
+                timeout=12_000,
+            )
+        except Exception:
+            pass
         for _ in range(3):
             await page.mouse.wheel(0, 950)
             await page.wait_for_timeout(450)
+
+    async def _resolve_city_id(
+        self,
+        context: BrowserContext,
+        request: TripAreaSearchRequest,
+    ) -> str | None:
+        """Resolve a destination keyword to the numeric city id Trip.com lists require."""
+        try:
+            response = await context.request.post(
+                self.POI_SEARCH_URL,
+                headers={
+                    "content-type": "application/json",
+                    "currency": request.currency.upper(),
+                },
+                data={
+                    "key": request.destination,
+                    "mode": "0",
+                    "tripType": "RT",
+                    "Head": {
+                        "Currency": request.currency.upper(),
+                        "Locale": request.locale,
+                        "Source": "ONLINE",
+                        "Channel": "EnglishSite",
+                        "ClientID": "hotelsearchman",
+                    },
+                },
+            )
+            if not response.ok:
+                return None
+            payload = await response.json()
+        except Exception:
+            return None
+
+        results = payload.get("results") if isinstance(payload, dict) else None
+        if not isinstance(results, list):
+            return None
+        for node in self._walk_dicts(results):
+            city_id = node.get("cityId")
+            if isinstance(city_id, (int, str)) and str(city_id).isdigit():
+                if int(city_id) > 0:
+                    return str(city_id)
+        return None
+
+    @staticmethod
+    async def _diagnose_page(page: Page) -> str:
+        url = page.url.lower()
+        if "signin" in url or "login" in url or "passport" in url:
+            return "Trip.comのログイン画面へ移動しました。ログイン状態を更新してください"
+        try:
+            text = (await page.locator("body").inner_text(timeout=2_000)).lower()
+        except Exception:
+            text = ""
+        if any(token in text for token in ("captcha", "verify you are human", "security check")):
+            return "Trip.comの本人確認・アクセス確認が表示されました"
+        card_count = await page.locator(".hotel-card, [data-testid*='hotel']").count()
+        if card_count:
+            return f"ホテル候補{card_count}件を表示しましたが、料金またはホテルIDを解析できませんでした"
+        return "Trip.comのホテル一覧が表示されませんでした"
 
     def _parse_payloads(
         self,
@@ -212,15 +298,22 @@ class TripAreaSearchService:
     ) -> list[TripAreaHotel]:
         try:
             rows = await page.eval_on_selector_all(
-                "a[href*='hotel-detail'], a[href*='/hotels/detail']",
+                ".hotel-card, [data-testid*='hotel'], a[href*='hotel-detail'], a[href*='/hotels/detail']",
                 """
                 nodes => nodes.slice(0, 80).map(node => {
-                  const card = node.closest("[data-testid*='hotel'], [class*='hotel-card'], [class*='list-item'], li") || node.parentElement;
-                  const heading = card?.querySelector("h2, h3, [data-testid*='name'], [class*='name']");
+                  const card = node.matches('.hotel-card, [data-testid*="hotel"]')
+                    ? node
+                    : node.closest(".hotel-card, [data-testid*='hotel'], [class*='list-item'], li") || node.parentElement;
+                  const link = node.matches('a[href]')
+                    ? node
+                    : card?.querySelector("a[href*='hotel-detail'], a[href*='/hotels/detail']");
+                  const heading = card?.querySelector(".hotelName, h2, h3, [data-testid*='name'], [class*='name']");
+                  const price = card?.querySelector(".price-highlight, [data-testid*='price'], [class*='price']");
                   return {
-                    href: node.href || node.getAttribute("href") || "",
+                    href: link?.href || link?.getAttribute("href") || "",
                     name: (heading?.textContent || node.textContent || "").trim(),
-                    text: (card?.textContent || node.textContent || "").trim()
+                    text: (price?.textContent || card?.textContent || node.textContent || "").trim(),
+                    hotelId: card?.getAttribute('data-hotel-id') || card?.dataset?.hotelId || ""
                   };
                 })
                 """,
@@ -233,7 +326,7 @@ class TripAreaSearchService:
             if not isinstance(row, dict):
                 continue
             href = urljoin(page.url, str(row.get("href", "")))
-            hotel_id = self._hotel_id_from_url(href)
+            hotel_id = str(row.get("hotelId", "")) or self._hotel_id_from_url(href)
             name = self._clean_dom_name(str(row.get("name", "")))
             price = self._price_from_text(str(row.get("text", "")))
             if not hotel_id or not name or price is None:
@@ -365,10 +458,12 @@ class TripAreaSearchService:
         request: TripAreaSearchRequest,
         checkin: date,
         checkout: date,
+        *,
+        city_id: str,
     ) -> str:
         query = urlencode(
             {
-                "keyword": request.destination,
+                "city": city_id,
                 "checkin": checkin.isoformat(),
                 "checkout": checkout.isoformat(),
                 "adult": request.adults,
