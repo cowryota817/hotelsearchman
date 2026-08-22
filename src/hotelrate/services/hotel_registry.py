@@ -27,7 +27,13 @@ class HotelRegistry:
         Platform.TRIP.value: ("trip.com",),
         Platform.BOOKING.value: ("booking.com",),
         Platform.AGODA.value: ("agoda.com",),
-        Platform.GOOGLE_HOTELS.value: ("google.com",),
+        Platform.GOOGLE_HOTELS.value: ("google.com", "google.co.jp"),
+    }
+    PLATFORM_LABELS = {
+        Platform.TRIP.value: "Trip.com",
+        Platform.BOOKING.value: "Booking.com",
+        Platform.AGODA.value: "Agoda",
+        Platform.GOOGLE_HOTELS.value: "Google Hotels",
     }
 
     def __init__(self, path: str) -> None:
@@ -93,14 +99,13 @@ class HotelRegistry:
         if not name:
             raise ValueError("hotel name is required")
 
-        urls = self._validated_urls(entry.get("urls", {}))
         submitted_urls = entry.get("urls", {})
-        if isinstance(submitted_urls, dict):
-            nonempty_count = sum(bool(str(value).strip()) for value in submitted_urls.values())
-            if len(urls) != nonempty_count:
-                raise ValueError("one or more platform URLs do not match the selected platform")
+        invalid_urls = self._invalid_urls(submitted_urls)
+        if invalid_urls:
+            raise ValueError(self._invalid_url_message(invalid_urls))
+        urls = self._validated_urls(submitted_urls)
         if not urls:
-            raise ValueError("at least one verified platform URL is required")
+            raise ValueError("Trip.com、Agodaなど、1サイト以上のホテル詳細URLを入力してください")
 
         aliases = entry.get("aliases", [])
         normalized_entry = {
@@ -179,6 +184,37 @@ class HotelRegistry:
                 continue
             valid[platform] = url
         return valid
+
+    def _invalid_urls(self, raw_urls: object) -> list[tuple[str, str]]:
+        if not isinstance(raw_urls, dict):
+            return []
+        invalid: list[tuple[str, str]] = []
+        for key, value in raw_urls.items():
+            platform = str(key).strip().lower()
+            url = str(value).strip()
+            if not url:
+                continue
+            domains = self.PLATFORM_DOMAINS.get(platform)
+            parsed = urlparse(url)
+            hostname = (parsed.hostname or "").lower()
+            if (
+                not domains
+                or parsed.scheme not in {"http", "https"}
+                or not any(
+                    hostname == domain or hostname.endswith(f".{domain}")
+                    for domain in domains
+                )
+            ):
+                invalid.append((platform, hostname or "ドメインを読み取れないURL"))
+        return invalid
+
+    def _invalid_url_message(self, invalid_urls: list[tuple[str, str]]) -> str:
+        details = []
+        for platform, hostname in invalid_urls:
+            label = self.PLATFORM_LABELS.get(platform, platform or "不明なサイト")
+            allowed = " / ".join(self.PLATFORM_DOMAINS.get(platform, ("未対応",)))
+            details.append(f"{label}欄: {hostname}（対応ドメイン: {allowed}）")
+        return "URLの入力欄と予約サイトが一致していません。" + "、".join(details)
 
     def _platform_notes(self, raw_notes: object) -> dict[str, str]:
         if not isinstance(raw_notes, dict):

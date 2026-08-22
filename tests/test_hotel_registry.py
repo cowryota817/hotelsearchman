@@ -98,13 +98,29 @@ def test_registry_upsert_replaces_same_name_and_rejects_wrong_domain(tmp_path) -
     assert len(entries) == 1
     assert entries[0]["urls"]["trip"].endswith("hotelId=1679128")
 
-    with pytest.raises(ValueError, match="do not match"):
+    with pytest.raises(ValueError, match="Agoda欄: example.com"):
         registry.upsert(
             {
                 "name": "危険な登録",
                 "urls": {"agoda": "https://example.com/not-agoda"},
             }
         )
+
+
+def test_registry_accepts_japanese_google_hotels_domain(tmp_path) -> None:
+    registry = HotelRegistry(str(tmp_path / "hotels.json"))
+
+    saved = registry.upsert(
+        {
+            "name": "日本向けGoogle掲載宿",
+            "city": "京都",
+            "urls": {
+                "google_hotels": "https://www.google.co.jp/travel/hotels/entity/example"
+            },
+        }
+    )
+
+    assert saved["urls"]["google_hotels"].startswith("https://www.google.co.jp/")
 
 
 @pytest.mark.asyncio

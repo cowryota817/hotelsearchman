@@ -44,4 +44,4 @@ def test_hotel_registry_api_rejects_wrong_platform_domain(tmp_path, monkeypatch)
     )
 
     assert response.status_code == 422
-    assert "do not match" in response.json()["detail"]
+    assert "Agoda欄: example.com" in response.json()["detail"]
