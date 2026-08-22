@@ -2,10 +2,10 @@
 
 # hotelsearchman
 
-**指定期間から最安の連泊日程を探せる、4サイト対応ホテル料金比較ツール**
+**指定期間から最安の連泊日程を探せる、5サイト対応ホテル料金比較ツール**
 
 Ask any AI agent: *"Compare prices for Park Hyatt Tokyo"* — it queries
-Trip.com, Booking.com, Agoda & Google Hotels in parallel and returns normalized results.
+Trip.com, Booking.com, Agoda, Google Hotels & Rakuten Travel and returns normalized results.
 
 [![CI](https://github.com/cowryota817/hotelsearchman/actions/workflows/ci.yml/badge.svg)](https://github.com/cowryota817/hotelsearchman/actions/workflows/ci.yml)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776ab?logo=python&logoColor=white)](https://www.python.org/)
@@ -22,11 +22,11 @@ Trip.com, Booking.com, Agoda & Google Hotels in parallel and returns normalized 
 
 Hotels show different prices on different OTA platforms — sometimes with **20-40% variance** for the exact same room. This project lets AI agents (or scripts) compare prices in real-time:
 
-| | Trip.com | Booking.com | Agoda | Google Hotels |
-|---|:---:|:---:|:---:|:---:|
-| Real-time crawling | ✅ | ✅ | ✅ | ✅ |
-| Session persistence | ✅ | ✅ | ✅ | — |
-| Member-only pricing | ✅ | ✅ | ✅ | — |
+| | Trip.com | Booking.com | Agoda | Google Hotels | 楽天トラベル |
+|---|:---:|:---:|:---:|:---:|:---:|
+| Real-time prices | ✅ | ✅ | ✅ | ✅ | ✅（公式API） |
+| Session persistence | ✅ | ✅ | ✅ | — | 不要 |
+| Member-only pricing | ✅ | ✅ | ✅ | — | — |
 
 **Two modes:**
 - **Demo mode** — instant synthetic data, zero setup, no browser needed
@@ -174,10 +174,12 @@ hotelrate-web
 1. 「ホテルを登録」を押す
 2. ホテル名と地域を入力する
 3. Trip.comやAgodaなどで対象ホテルの詳細ページを開き、そのURLを貼り付ける
+   （楽天はURL内の施設番号も入力する）
 4. 保存したホテルを選び、候補期間と泊数を入力して検索する
 
 子どもがいる場合は、人数を選ぶと年齢欄が人数分表示されます。宿泊日時点の年齢を入力すると、
-Trip.com・Agoda・Booking.comの検索条件へ年齢を渡します。
+Trip.com・Agoda・Booking.comの検索条件へ年齢を渡します。楽天トラベル用には、各児童の
+「小学生高学年」「幼児（食事・布団あり）」などの料金区分も選択します。
 
 部屋条件は「露天風呂付き」「禁煙」「和室」「洋室」の選択肢と、自由入力のキーワードで
 絞り込めます。複数指定はAND条件です。絞り込みは予約サイトから取得できた部屋名を基準にするため、
@@ -191,9 +193,32 @@ Trip.com・Agoda・Booking.comの検索条件へ年齢を渡します。
 1泊単価か、税を含むかを確認できない場合があるため、予約ページで最終金額を確認してください。
 複数予約サイト間での自動ホテル照合は誤照合防止のため、この段階では行いません。
 
-登録内容は従来と同じ`hotels.json`へ保存されます。1つのホテルに1サイト以上のURLが
-あれば登録でき、あとから同じホテル名で保存すると更新されます。検索一覧ページや似た名前の
-別施設ではなく、対象ホテルそのものの詳細ページを登録してください。
+登録内容は従来と同じ`hotels.json`へ保存されます。1つのホテルに1サイト以上のURL、または
+楽天トラベル施設番号があれば登録でき、あとから同じホテル名で保存すると更新されます。
+検索一覧ページや似た名前の別施設ではなく、対象ホテルそのものの詳細ページを登録してください。
+
+### 楽天トラベルを比較に追加する
+
+楽天トラベルはブラウザ操作ではなく、楽天ウェブサービスの公式APIを使います。最初に利用者本人が
+[楽天ウェブサービス](https://webservice.rakuten.co.jp/)でアプリを登録し、Application IDと
+Access Keyを発行してください。利用規約への同意を伴うため、この登録操作は代行できません。
+
+発行後、`.env`へ次の3行を設定します。`RAKUTEN_AFFILIATE_ID`は任意です。実際の値をGitHubへ
+コミットしないでください。
+
+```dotenv
+RAKUTEN_APPLICATION_ID=発行されたApplication ID
+RAKUTEN_ACCESS_KEY=発行されたAccess Key
+RAKUTEN_AFFILIATE_ID=
+```
+
+`hotelrate-web`を再起動し、「ホテルを登録」で楽天トラベルのホテル詳細URLと施設番号を保存します。
+施設番号は、たとえば`https://travel.rakuten.co.jp/HOTEL/123456/123456.html`の`123456`です。
+検索時は連泊全体の空室を確認したうえで、同一の部屋・プランについて各泊のAPI料金を合計します。
+税・サービス料の内訳をAPIから分離できない場合は、APIの合計額を最終料金として表示します。
+
+じゃらんAPIは公式利用規約で価格比較機能への使用が禁止され、新規利用登録も停止されているため、
+本ツールには組み込んでいません。
 
 画面を終了するときは、起動したPowerShellで`Ctrl+C`を押します。この画面は初期設定では
 自分のPC内（`127.0.0.1`）だけに公開され、インターネットには公開されません。
@@ -283,7 +308,7 @@ window_end:   "2026-09-18"            # 最も遅いチェックアウト日
 nights:       2
 adults:       2
 currency:     "JPY"
-platforms:    ["trip", "booking", "agoda", "google_hotels"]
+platforms:    ["trip", "booking", "agoda", "google_hotels", "rakuten"]
 ```
 
 通常のライブ検索では、ページ本文から推測した不確実な料金をランキングから除外します。
@@ -427,6 +452,9 @@ All via environment variables or `.env` file:
 | `DEMO_MODE` | `true` | `true` = synthetic data, `false` = live Playwright crawls |
 | `HEADLESS` | `true` | Show / hide browser windows |
 | `GOOGLE_SKIP` | `true` | Skip Google Hotels (slower, often blocked) |
+| `RAKUTEN_APPLICATION_ID` | empty | Rakuten Web Service Application ID |
+| `RAKUTEN_ACCESS_KEY` | empty | Rakuten Web Service Access Key（GitHubへ保存しない） |
+| `RAKUTEN_AFFILIATE_ID` | empty | Optional Rakuten affiliate ID |
 | `FIRECRAWL_ENABLED` | `true` | Enable Firecrawl for URL discovery |
 | `DEFAULT_CHECKIN_OFFSET_DAYS` | `7` | Default check-in offset from today |
 | `DEFAULT_LENGTH_OF_STAY` | `1` | Default number of nights |
@@ -472,7 +500,7 @@ src/hotelrate/
 ├── apps/
 │   ├── mcp/               MCP Server (main interface)
 │   │   ├── server.py      FastMCP server + CLI routing
-│   │   ├── tools.py       4 MCP tool definitions
+│   │   ├── tools.py       MCP tool definitions
 │   │   └── cli/           setup & doctor subcommands
 │   ├── api/               FastAPI REST endpoints (optional)
 │   └── worker/            APScheduler periodic crawler (optional)
@@ -480,7 +508,8 @@ src/hotelrate/
 │   ├── trip/              Trip.com adapter
 │   ├── booking/           Booking.com adapter
 │   ├── agoda/             Agoda adapter
-│   └── google_hotels/     Google Hotels adapter
+│   ├── google_hotels/     Google Hotels adapter
+│   └── rakuten/           Rakuten Travel official API adapter
 ├── services/
 │   └── live_quote_service.py   Core orchestration
 ├── schemas/               Pydantic models
@@ -497,7 +526,7 @@ src/hotelrate/
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e ".[all,dev]"
 
-pytest tests/ -v          # 112 tests
+pytest tests/ -v          # test suite
 ruff check src/ tests/    # lint
 hotelrate-mcp doctor      # environment health
 ```

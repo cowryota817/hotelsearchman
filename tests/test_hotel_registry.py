@@ -123,6 +123,54 @@ def test_registry_accepts_japanese_google_hotels_domain(tmp_path) -> None:
     assert saved["urls"]["google_hotels"].startswith("https://www.google.co.jp/")
 
 
+def test_registry_accepts_rakuten_url_and_facility_number(tmp_path) -> None:
+    registry = HotelRegistry(str(tmp_path / "hotels.json"))
+
+    saved = registry.upsert(
+        {
+            "name": "楽天掲載宿",
+            "city": "金沢",
+            "urls": {
+                "rakuten": "https://travel.rakuten.co.jp/HOTEL/123456/123456.html"
+            },
+            "ids": {"rakuten": "123456"},
+        }
+    )
+
+    assert saved["ids"] == {"rakuten": "123456"}
+    assert saved["urls"]["rakuten"].startswith("https://travel.rakuten.co.jp/")
+    match = registry.resolve(hotel_name="楽天掲載宿", city="金沢")
+    assert match is not None
+    assert match.ids == {"rakuten": "123456"}
+
+
+def test_registry_rejects_invalid_rakuten_facility_number(tmp_path) -> None:
+    registry = HotelRegistry(str(tmp_path / "hotels.json"))
+
+    with pytest.raises(ValueError, match="1～10桁の数字"):
+        registry.upsert(
+            {
+                "name": "誤った施設番号",
+                "ids": {"rakuten": "12A34"},
+            }
+        )
+
+
+def test_registry_extracts_rakuten_facility_number_from_detail_url(tmp_path) -> None:
+    registry = HotelRegistry(str(tmp_path / "hotels.json"))
+
+    saved = registry.upsert(
+        {
+            "name": "URLだけで登録する宿",
+            "urls": {
+                "rakuten": "https://travel.rakuten.co.jp/HOTEL/98765/98765.html"
+            },
+        }
+    )
+
+    assert saved["ids"] == {"rakuten": "98765"}
+
+
 @pytest.mark.asyncio
 async def test_strict_registry_skips_platform_without_verified_url(tmp_path, monkeypatch) -> None:
     settings = Settings(
@@ -150,3 +198,27 @@ async def test_strict_registry_skips_platform_without_verified_url(tmp_path, mon
     assert response.results[0].status == QuoteStatus.NOT_LISTED
     assert response.results[0].diagnosis == "No verified main-property listing"
     assert response.results[0].attempts == []
+
+
+@pytest.mark.asyncio
+async def test_rakuten_known_id_skips_cleanly_when_credentials_are_missing(monkeypatch) -> None:
+    service = LiveQuoteService(Settings(_env_file=None, demo_mode=False))
+
+    async def fail_discovery(**kwargs):
+        raise AssertionError("Rakuten official API must not run URL discovery")
+
+    monkeypatch.setattr(service.discovery, "discover", fail_discovery)
+    response = await service.quote(
+        LiveQuoteRequest(
+            hotel_name="楽天掲載宿",
+            checkin=date(2026, 9, 13),
+            checkout=date(2026, 9, 15),
+            platforms=[Platform.RAKUTEN],
+            known_ids={"rakuten": "123456"},
+            verified_urls_only=True,
+        )
+    )
+
+    assert response.results[0].platform == Platform.RAKUTEN
+    assert response.results[0].status == QuoteStatus.SKIPPED
+    assert "Application ID" in response.results[0].diagnosis

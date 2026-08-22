@@ -13,10 +13,17 @@ from hotelrate.schemas.live_quote import (
     PriceBasis,
     QuoteStatus,
 )
-from hotelrate.schemas.rate import NormalizedSnapshot, Platform, RawRateOffer, SearchRequest
+from hotelrate.schemas.rate import (
+    ChildStayCategory,
+    NormalizedSnapshot,
+    Platform,
+    RawRateOffer,
+    SearchRequest,
+)
 
 __all__ = [
     "Platform",
+    "ChildStayCategory",
     "SearchRequest",
     "RawRateOffer",
     "NormalizedSnapshot",

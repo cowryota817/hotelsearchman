@@ -6,7 +6,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from hotelrate.schemas.rate import ChildAge, Platform
+from hotelrate.schemas.rate import ChildAge, ChildStayCategory, Platform
 
 
 class QuoteStatus(str, Enum):
@@ -35,6 +35,7 @@ class LiveQuoteRequest(BaseModel):
     adults: int = Field(default=2, ge=1, le=8)
     children: int = Field(default=0, ge=0, le=6)
     children_ages: list[ChildAge] = Field(default_factory=list, max_length=6)
+    children_categories: list[ChildStayCategory] = Field(default_factory=list, max_length=6)
     currency: str = Field(default="USD", min_length=3, max_length=3)
     locale: str = Field(
         default="en-US",
@@ -49,6 +50,7 @@ class LiveQuoteRequest(BaseModel):
     )
     platforms: list[Platform] | None = None
     known_urls: dict[str, str] = Field(default_factory=dict)
+    known_ids: dict[str, str] = Field(default_factory=dict)
     verified_urls_only: bool = False
     probe_days_ahead: int = Field(default=12, ge=0, le=30)
     probe_step_days: int = Field(default=3, ge=1, le=7)
@@ -64,6 +66,8 @@ class LiveQuoteRequest(BaseModel):
     def _validate_children_ages(self) -> "LiveQuoteRequest":
         if self.children_ages and len(self.children_ages) != self.children:
             raise ValueError("children_ages must contain one age for each child")
+        if self.children_categories and len(self.children_categories) != self.children:
+            raise ValueError("children_categories must contain one category for each child")
         return self
 
 
@@ -123,12 +127,14 @@ class DateWindowQuoteRequest(BaseModel):
     adults: int = Field(default=2, ge=1, le=8)
     children: int = Field(default=0, ge=0, le=6)
     children_ages: list[ChildAge] = Field(default_factory=list, max_length=6)
+    children_categories: list[ChildStayCategory] = Field(default_factory=list, max_length=6)
     room_filters: list[str] = Field(default_factory=list, max_length=8)
     currency: str = Field(default="JPY", min_length=3, max_length=3)
     locale: str = Field(default="ja-JP", min_length=2, max_length=35)
     market: str | None = Field(default="JP", pattern=r"^[A-Za-z]{2}$")
     platforms: list[Platform] | None = None
     known_urls: dict[str, str] = Field(default_factory=dict)
+    known_ids: dict[str, str] = Field(default_factory=dict)
     verified_urls_only: bool = False
     include_fallback_offers: bool = False
 
@@ -143,6 +149,8 @@ class DateWindowQuoteRequest(BaseModel):
     def _validate_window(self) -> "DateWindowQuoteRequest":
         if self.children_ages and len(self.children_ages) != self.children:
             raise ValueError("children_ages must contain one age for each child")
+        if self.children_categories and len(self.children_categories) != self.children:
+            raise ValueError("children_categories must contain one category for each child")
         window_days = (self.window_end - self.window_start).days
         if window_days < self.nights:
             raise ValueError(

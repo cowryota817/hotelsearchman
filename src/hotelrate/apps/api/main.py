@@ -48,6 +48,7 @@ class HotelRegistryPayload(BaseModel):
     aliases: list[str] = Field(default_factory=list, max_length=20)
     strict: bool = True
     urls: dict[str, str] = Field(default_factory=dict)
+    ids: dict[str, str] = Field(default_factory=dict)
     unavailable_platforms: dict[str, str] = Field(default_factory=dict)
 
 

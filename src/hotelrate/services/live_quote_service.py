@@ -11,8 +11,19 @@ from datetime import date, timedelta
 from decimal import Decimal
 from typing import Any
 
-from hotelrate.collectors import AgodaCollector, BookingCollector, GoogleHotelsCollector, TripCollector
-from hotelrate.collectors.errors import AccessBlockedError, ParseFailedError, SoldOutError
+from hotelrate.collectors import (
+    AgodaCollector,
+    BookingCollector,
+    GoogleHotelsCollector,
+    RakutenCollector,
+    TripCollector,
+)
+from hotelrate.collectors.errors import (
+    AccessBlockedError,
+    CollectorConfigurationError,
+    ParseFailedError,
+    SoldOutError,
+)
 from hotelrate.config import Settings, get_settings
 from hotelrate.schemas import (
     BatchQuoteRequest,
@@ -85,6 +96,7 @@ class LiveQuoteService:
             Platform.BOOKING: BookingCollector(self.settings),
             Platform.GOOGLE_HOTELS: GoogleHotelsCollector(self.settings),
             Platform.AGODA: AgodaCollector(self.settings),
+            Platform.RAKUTEN: RakutenCollector(self.settings),
         }
         self.platform_semaphore = asyncio.Semaphore(self.settings.platform_max_concurrency)
         self.batch_task_semaphore = asyncio.Semaphore(self.settings.batch_task_concurrency)
@@ -282,11 +294,13 @@ class LiveQuoteService:
                 adults=request.adults,
                 children=request.children,
                 children_ages=request.children_ages,
+                children_categories=request.children_categories,
                 currency=request.currency.upper(),
                 locale=request.locale,
                 market=request.market,
                 platforms=request.platforms,
                 known_urls=request.known_urls,
+                known_ids=request.known_ids,
                 verified_urls_only=request.verified_urls_only,
                 probe_days_ahead=0,
             )
@@ -402,10 +416,18 @@ class LiveQuoteService:
             request=request,
             registry_match=registry_match,
         )
+        known_id = self._resolve_known_id(
+            platform=platform,
+            request=request,
+            registry_match=registry_match,
+        )
         verified_only = not self.settings.demo_mode and (
             request.verified_urls_only or bool(registry_match and registry_match.strict)
         )
-        if verified_only and not known_url:
+        has_verified_target = bool(known_url) or (
+            platform == Platform.RAKUTEN and bool(known_id)
+        )
+        if verified_only and not has_verified_target:
             unavailable_note = ""
             if registry_match:
                 unavailable_note = registry_match.unavailable_platforms.get(platform.value, "")
@@ -429,19 +451,48 @@ class LiveQuoteService:
                 diagnosis=diagnosis,
             )
 
-        urls = await self.discovery.discover(
-            platform=platform,
-            hotel_name=request.hotel_name,
-            city=request.city,
-            checkin=request.checkin.isoformat(),
-            checkout=request.checkout.isoformat(),
-            adults=request.adults,
-            children=request.children,
-            currency=request.currency,
-            known_url=known_url,
-            locale=request.locale,
-            market=request.market,
-        )
+        if platform == Platform.RAKUTEN:
+            if (
+                not self.settings.rakuten_application_id.strip()
+                or not self.settings.rakuten_access_key.strip()
+            ):
+                diagnosis = "楽天APIのApplication IDまたはAccess Keyが未設定です"
+                if on_progress:
+                    await on_progress(
+                        platform_key,
+                        "done",
+                        {
+                            "success": False,
+                            "offer_count": 0,
+                            "structured_count": 0,
+                            "diagnosis": diagnosis,
+                            "elapsed": time.monotonic() - t0,
+                        },
+                    )
+                return LivePlatformResult(
+                    platform=platform,
+                    status=QuoteStatus.SKIPPED,
+                    selected_url=known_url,
+                    diagnosis=diagnosis,
+                )
+            urls = [
+                known_url
+                or f"https://travel.rakuten.co.jp/HOTEL/{known_id}/{known_id}.html"
+            ] if known_id else []
+        else:
+            urls = await self.discovery.discover(
+                platform=platform,
+                hotel_name=request.hotel_name,
+                city=request.city,
+                checkin=request.checkin.isoformat(),
+                checkout=request.checkout.isoformat(),
+                adults=request.adults,
+                children=request.children,
+                currency=request.currency,
+                known_url=known_url,
+                locale=request.locale,
+                market=request.market,
+            )
 
         if not urls and known_url:
             urls = [known_url]
@@ -472,7 +523,11 @@ class LiveQuoteService:
         for candidate_url, offset in attempt_plan:
             checkin = request.checkin + timedelta(days=offset)
             checkout = checkin + timedelta(days=nights)
-            hotel_id = self._platform_hotel_id(platform=platform, url=candidate_url, hotel_name=request.hotel_name)
+            hotel_id = known_id or self._platform_hotel_id(
+                platform=platform,
+                url=candidate_url,
+                hotel_name=request.hotel_name,
+            )
 
             search = SearchRequest(
                 platform_hotel_id=hotel_id,
@@ -482,6 +537,7 @@ class LiveQuoteService:
                 adults=request.adults,
                 children=request.children,
                 children_ages=request.children_ages,
+                children_categories=request.children_categories,
                 currency=request.currency,
                 locale=request.locale,
                 market=request.market,
@@ -505,7 +561,12 @@ class LiveQuoteService:
                     if stagger_ms > 0 and len(attempts) > 0:
                         await asyncio.sleep(stagger_ms / 1000)
                     offers = await collector.fetch_rates(search)
-            except (AccessBlockedError, SoldOutError, ParseFailedError) as exc:
+            except (
+                AccessBlockedError,
+                CollectorConfigurationError,
+                SoldOutError,
+                ParseFailedError,
+            ) as exc:
                 status = self._exception_status(exc)
                 diagnosis = str(exc)
                 state = AttemptState(
@@ -607,7 +668,7 @@ class LiveQuoteService:
 
         if (
             best is not None
-            and platform != Platform.AGODA
+            and platform not in {Platform.AGODA, Platform.RAKUTEN}
             and self.settings.firecrawl_enabled
             and getattr(self.settings, "firecrawl_fallback_for_live_quote", True)
             and best.structured_count == 0
@@ -841,6 +902,23 @@ class LiveQuoteService:
             return cached
         return None
 
+    def _resolve_known_id(
+        self,
+        *,
+        platform: Platform,
+        request: LiveQuoteRequest,
+        registry_match: HotelRegistryMatch | None = None,
+    ) -> str | None:
+        variants = {platform.value, platform.name.lower(), platform.name}
+        for key, value in request.known_ids.items():
+            if key in variants and value:
+                return str(value).strip()
+        if registry_match:
+            value = registry_match.ids.get(platform.value)
+            if value:
+                return value
+        return None
+
     def _fallback_url(self, *, platform: Platform, request: LiveQuoteRequest) -> str | None:
         if platform == Platform.GOOGLE_HOTELS:
             query = f"{request.hotel_name} {request.city}".strip()
@@ -910,6 +988,12 @@ class LiveQuoteService:
                 return path.split("/hotel/")[0]
             return path or hotel_name
 
+        if platform == Platform.RAKUTEN:
+            match = re.search(r"/HOTEL/(\d+)", parsed.path, flags=re.IGNORECASE)
+            if match:
+                return match.group(1)
+            return hotel_name
+
         return hotel_name
 
     def _is_better_attempt(self, candidate: AttemptState, incumbent: AttemptState) -> bool:
@@ -966,6 +1050,8 @@ class LiveQuoteService:
             return QuoteStatus.SOLD_OUT
         if isinstance(exc, ParseFailedError):
             return QuoteStatus.PARSE_FAILED
+        if isinstance(exc, CollectorConfigurationError):
+            return QuoteStatus.SKIPPED
         return QuoteStatus.ERROR
 
     @staticmethod
@@ -974,6 +1060,7 @@ class LiveQuoteService:
             QuoteStatus.ACCESS_BLOCKED,
             QuoteStatus.SOLD_OUT,
             QuoteStatus.PARSE_FAILED,
+            QuoteStatus.SKIPPED,
             QuoteStatus.ERROR,
             QuoteStatus.NO_OFFERS,
         )

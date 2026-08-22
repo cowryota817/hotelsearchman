@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import tempfile
 import unicodedata
 from dataclasses import dataclass
@@ -16,6 +17,7 @@ class HotelRegistryMatch:
     canonical_name: str
     city: str
     urls: dict[str, str]
+    ids: dict[str, str]
     unavailable_platforms: dict[str, str]
     strict: bool
 
@@ -28,12 +30,14 @@ class HotelRegistry:
         Platform.BOOKING.value: ("booking.com",),
         Platform.AGODA.value: ("agoda.com",),
         Platform.GOOGLE_HOTELS.value: ("google.com", "google.co.jp"),
+        Platform.RAKUTEN.value: ("travel.rakuten.co.jp",),
     }
     PLATFORM_LABELS = {
         Platform.TRIP.value: "Trip.com",
         Platform.BOOKING.value: "Booking.com",
         Platform.AGODA.value: "Agoda",
         Platform.GOOGLE_HOTELS.value: "Google Hotels",
+        Platform.RAKUTEN.value: "楽天トラベル",
     }
 
     def __init__(self, path: str) -> None:
@@ -59,11 +63,13 @@ class HotelRegistry:
                     continue
 
             urls = self._validated_urls(entry.get("urls", {}))
+            ids = self._validated_ids(entry.get("ids", {}))
             unavailable_platforms = self._platform_notes(entry.get("unavailable_platforms", {}))
             return HotelRegistryMatch(
                 canonical_name=canonical_name or hotel_name,
                 city=entry_city,
                 urls=urls,
+                ids=ids,
                 unavailable_platforms=unavailable_platforms,
                 strict=bool(entry.get("strict", False)),
             )
@@ -86,6 +92,7 @@ class HotelRegistry:
                     else [],
                     "strict": bool(entry.get("strict", True)),
                     "urls": self._validated_urls(entry.get("urls", {})),
+                    "ids": self._validated_ids(entry.get("ids", {})),
                     "unavailable_platforms": self._platform_notes(
                         entry.get("unavailable_platforms", {})
                     ),
@@ -104,8 +111,19 @@ class HotelRegistry:
         if invalid_urls:
             raise ValueError(self._invalid_url_message(invalid_urls))
         urls = self._validated_urls(submitted_urls)
-        if not urls:
-            raise ValueError("Trip.com、Agodaなど、1サイト以上のホテル詳細URLを入力してください")
+        submitted_ids = entry.get("ids", {})
+        invalid_ids = self._invalid_ids(submitted_ids)
+        if invalid_ids:
+            raise ValueError("楽天トラベルの施設番号は1～10桁の数字で入力してください")
+        ids = self._validated_ids(submitted_ids)
+        if Platform.RAKUTEN.value not in ids and Platform.RAKUTEN.value in urls:
+            match = re.search(r"/HOTEL/(\d+)", urls[Platform.RAKUTEN.value], re.IGNORECASE)
+            if match:
+                ids[Platform.RAKUTEN.value] = match.group(1)
+        if not urls and not ids:
+            raise ValueError(
+                "Trip.com、Agodaなどのホテル詳細URL、または楽天トラベル施設番号を入力してください"
+            )
 
         aliases = entry.get("aliases", [])
         normalized_entry = {
@@ -119,6 +137,7 @@ class HotelRegistry:
                 entry.get("unavailable_platforms", {})
             ),
             "urls": urls,
+            "ids": ids,
         }
 
         entries = self._entries()
@@ -215,6 +234,24 @@ class HotelRegistry:
             allowed = " / ".join(self.PLATFORM_DOMAINS.get(platform, ("未対応",)))
             details.append(f"{label}欄: {hostname}（対応ドメイン: {allowed}）")
         return "URLの入力欄と予約サイトが一致していません。" + "、".join(details)
+
+    @staticmethod
+    def _validated_ids(raw_ids: object) -> dict[str, str]:
+        if not isinstance(raw_ids, dict):
+            return {}
+        value = str(raw_ids.get(Platform.RAKUTEN.value, "")).strip()
+        if value.isdigit() and 1 <= len(value) <= 10:
+            return {Platform.RAKUTEN.value: value}
+        return {}
+
+    @staticmethod
+    def _invalid_ids(raw_ids: object) -> list[tuple[str, str]]:
+        if not isinstance(raw_ids, dict):
+            return []
+        value = str(raw_ids.get(Platform.RAKUTEN.value, "")).strip()
+        if value and (not value.isdigit() or len(value) > 10):
+            return [(Platform.RAKUTEN.value, value)]
+        return []
 
     def _platform_notes(self, raw_notes: object) -> dict[str, str]:
         if not isinstance(raw_notes, dict):

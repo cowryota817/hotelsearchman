@@ -15,3 +15,7 @@ class SoldOutError(CollectorOutcomeError):
 
 class ParseFailedError(CollectorOutcomeError):
     """The page contained rate signals but no reliable structured rate was parsed."""
+
+
+class CollectorConfigurationError(CollectorOutcomeError):
+    """Required credentials or platform-specific configuration are missing."""

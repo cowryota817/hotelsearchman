@@ -62,6 +62,11 @@ class Settings(BaseSettings):
     agoda_debug_save_json: bool = False
     trip_debug_save_json: bool = False
 
+    # Rakuten Travel official API credentials. Keep these in the local .env only.
+    rakuten_application_id: str = ""
+    rakuten_access_key: str = ""
+    rakuten_affiliate_id: str = ""
+
 
 @lru_cache
 def get_settings() -> Settings:

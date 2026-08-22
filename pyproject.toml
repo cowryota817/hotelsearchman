@@ -5,11 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hotelrate-mcp"
 version = "0.3.0"
-description = "Find the cheapest consecutive hotel stay across Trip.com, Booking.com, Agoda, and Google Hotels"
+description = "Find the cheapest consecutive hotel stay across major OTAs including Rakuten Travel"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-keywords = ["mcp", "hotel", "price-comparison", "travel", "ota", "crawl", "booking", "trip", "agoda"]
+keywords = ["mcp", "hotel", "price-comparison", "travel", "ota", "crawl", "booking", "trip", "agoda", "rakuten"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",

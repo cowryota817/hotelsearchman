@@ -95,7 +95,10 @@ function updateHotelHint() {
       : "最初にホテルと正規掲載URLを登録してください。";
     return;
   }
-  const platforms = Object.keys(hotel.urls || {}).map((name) => name.replace("google_hotels", "Google Hotels"));
+  const platforms = [...new Set([
+    ...Object.keys(hotel.urls || {}),
+    ...Object.keys(hotel.ids || {})
+  ])].map(platformName);
   elements.hotelHint.textContent = `登録済みサイト: ${platforms.join(" / ") || "なし"}`;
 }
 
@@ -110,7 +113,7 @@ function shortDate(value) {
 }
 
 function platformName(value) {
-  return { trip: "Trip.com", booking: "Booking.com", agoda: "Agoda", google_hotels: "Google Hotels" }[value] || value;
+  return { trip: "Trip.com", booking: "Booking.com", agoda: "Agoda", google_hotels: "Google Hotels", rakuten: "楽天トラベル" }[value] || value;
 }
 
 function renderChildAgeFields() {
@@ -118,6 +121,8 @@ function renderChildAgeFields() {
   const section = $("#child-age-section");
   const container = $("#child-age-fields");
   const previous = [...container.querySelectorAll("select")].map((select) => select.value);
+  const previousAges = [...container.querySelectorAll(".child-age")].map((select) => select.value);
+  const previousCategories = [...container.querySelectorAll(".child-category")].map((select) => select.value);
   container.replaceChildren();
   section.hidden = count === 0;
   for (let index = 0; index < count; index += 1) {
@@ -131,8 +136,21 @@ function renderChildAgeFields() {
     for (let age = 0; age <= 17; age += 1) {
       select.add(new Option(age === 0 ? "0歳（乳児）" : `${age}歳`, String(age)));
     }
-    select.value = previous[index] ?? "0";
-    label.append(title, select);
+    select.value = previousAges[index] ?? previous[index] ?? "0";
+    const category = document.createElement("select");
+    category.className = "child-category";
+    category.setAttribute("aria-label", `子ども${index + 1}の楽天料金区分`);
+    [
+      ["elementary_upper", "小学生高学年"],
+      ["elementary_lower", "小学生低学年"],
+      ["infant_meal_bed", "幼児（食事・布団あり）"],
+      ["infant_meal_only", "幼児（食事のみ）"],
+      ["infant_bed_only", "幼児（布団のみ）"],
+      ["infant_no_meal_bed", "幼児（食事・布団なし）"]
+    ].forEach(([value, text]) => category.add(new Option(text, value)));
+    category.value = previousCategories[index]
+      ?? (Number(select.value) >= 10 ? "elementary_upper" : Number(select.value) >= 6 ? "elementary_lower" : "infant_no_meal_bed");
+    label.append(title, select, category);
     container.append(label);
   }
 }
@@ -255,6 +273,7 @@ elements.searchForm.addEventListener("submit", async (event) => {
     window_start: start, window_end: end, nights: Number($("#nights").value),
     adults: Number($("#adults").value), children: Number($("#children").value),
     children_ages: [...document.querySelectorAll(".child-age")].map((select) => Number(select.value)),
+    children_categories: [...document.querySelectorAll(".child-category")].map((select) => select.value),
     currency: "JPY", locale: "ja-JP"
   };
   if (state.mode === "area") {
@@ -275,6 +294,7 @@ elements.searchForm.addEventListener("submit", async (event) => {
     ...shared, hotel_name: hotel.name, city: hotel.city,
     room_filters: selectedRoomFilters(),
     market: "JP", known_urls: hotel.urls || {}, verified_urls_only: true,
+    known_ids: hotel.ids || {},
     include_fallback_offers: false
   };
   elements.searchButton.disabled = true; setView("loading");
@@ -300,6 +320,7 @@ function openRegister(hotel = null) {
     $("#register-aliases").value = (hotel.aliases || []).join(", "); $("#register-strict").checked = hotel.strict !== false;
     $("#register-trip").value = hotel.urls?.trip || ""; $("#register-agoda").value = hotel.urls?.agoda || "";
     $("#register-booking").value = hotel.urls?.booking || ""; $("#register-google").value = hotel.urls?.google_hotels || "";
+    $("#register-rakuten").value = hotel.urls?.rakuten || ""; $("#register-rakuten-id").value = hotel.ids?.rakuten || "";
   }
   elements.dialog.showModal();
 }
@@ -318,14 +339,16 @@ elements.registerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
   const urls = {
     trip: $("#register-trip").value.trim(), agoda: $("#register-agoda").value.trim(),
-    booking: $("#register-booking").value.trim(), google_hotels: $("#register-google").value.trim()
+    booking: $("#register-booking").value.trim(), google_hotels: $("#register-google").value.trim(),
+    rakuten: $("#register-rakuten").value.trim()
   };
   Object.keys(urls).forEach((key) => { if (!urls[key]) delete urls[key]; });
   const name = $("#register-name").value.trim();
   const payload = {
     name, city: $("#register-city").value.trim(),
     aliases: $("#register-aliases").value.split(",").map((item) => item.trim()).filter(Boolean),
-    strict: $("#register-strict").checked, urls
+    strict: $("#register-strict").checked, urls,
+    ids: { rakuten: $("#register-rakuten-id").value.trim() }
   };
   elements.saveHotel.disabled = true; elements.registerError.hidden = true;
   try {

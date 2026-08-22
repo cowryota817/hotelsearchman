@@ -78,7 +78,7 @@ async def test_list_platforms_returns_all_platforms():
         assert len(result.content) == 1
         data = json.loads(result.content[0].text)
         platform_names = sorted(p["name"] for p in data["platforms"])
-        assert platform_names == ["agoda", "booking", "google_hotels", "trip"]
+        assert platform_names == ["agoda", "booking", "google_hotels", "rakuten", "trip"]
         assert "demo_mode" in data
 
 
