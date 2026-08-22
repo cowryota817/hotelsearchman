@@ -1,0 +1,222 @@
+const $ = (selector) => document.querySelector(selector);
+
+const elements = {
+  hotelSelect: $("#hotel-select"), hotelHint: $("#hotel-hint"), editHotel: $("#edit-hotel"),
+  searchForm: $("#search-form"), searchButton: $("#search-button"), resultsPanel: $(".results-panel"),
+  empty: $("#empty-state"), loading: $("#loading-state"), error: $("#error-state"),
+  errorMessage: $("#error-message"), results: $("#results"), resultsBody: $("#results-body"),
+  statusList: $("#status-list"), dialog: $("#register-dialog"), registerForm: $("#register-form"),
+  registerError: $("#register-error"), saveHotel: $("#save-hotel")
+};
+
+const state = { hotels: [] };
+const statusLabels = {
+  success: "取得成功", sold_out: "満室", access_blocked: "アクセス制限",
+  parse_failed: "料金解析失敗", no_offers: "料金なし", not_listed: "正規掲載なし",
+  skipped: "スキップ", error: "エラー", unknown: "未確認"
+};
+
+function localDate(offset) {
+  const value = new Date();
+  value.setDate(value.getDate() + offset);
+  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+}
+
+function setInitialDates() {
+  $("#window-start").value = localDate(14);
+  $("#window-end").value = localDate(19);
+}
+
+function selectedHotel() {
+  return state.hotels[Number(elements.hotelSelect.value)] || null;
+}
+
+function setView(view, message = "") {
+  elements.empty.hidden = view !== "empty";
+  elements.loading.hidden = view !== "loading";
+  elements.error.hidden = view !== "error";
+  elements.results.hidden = view !== "results";
+  elements.resultsPanel.setAttribute("aria-busy", view === "loading" ? "true" : "false");
+  elements.errorMessage.textContent = message;
+}
+
+async function api(url, options = {}) {
+  const response = await fetch(url, options);
+  const body = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = Array.isArray(body.detail)
+      ? body.detail.map((item) => item.msg).join(" / ")
+      : body.detail;
+    throw new Error(detail || `通信エラー (${response.status})`);
+  }
+  return body;
+}
+
+async function loadHotels(preferredName = "") {
+  const body = await api("/api/hotels");
+  state.hotels = body.hotels || [];
+  elements.hotelSelect.replaceChildren(new Option("ホテルを選択", ""));
+  state.hotels.forEach((hotel, index) => {
+    const label = hotel.city ? `${hotel.name}（${hotel.city}）` : hotel.name;
+    elements.hotelSelect.add(new Option(label, String(index)));
+  });
+  const preferredIndex = state.hotels.findIndex((hotel) => hotel.name === preferredName);
+  if (preferredIndex >= 0) elements.hotelSelect.value = String(preferredIndex);
+  if (!preferredName && state.hotels.length === 1) elements.hotelSelect.value = "0";
+  updateHotelHint();
+}
+
+function updateHotelHint() {
+  const hotel = selectedHotel();
+  elements.editHotel.disabled = !hotel;
+  if (!hotel) {
+    elements.hotelHint.textContent = state.hotels.length
+      ? "比較するホテルを選んでください。"
+      : "最初にホテルと正規掲載URLを登録してください。";
+    return;
+  }
+  const platforms = Object.keys(hotel.urls || {}).map((name) => name.replace("google_hotels", "Google Hotels"));
+  elements.hotelHint.textContent = `登録済みサイト: ${platforms.join(" / ") || "なし"}`;
+}
+
+function price(value, currency = "JPY") {
+  if (value === null || value === undefined) return "—";
+  return new Intl.NumberFormat("ja-JP", { style: "currency", currency, maximumFractionDigits: 0 }).format(Number(value));
+}
+
+function shortDate(value) {
+  const date = new Date(`${value}T00:00:00`);
+  return `${date.getMonth() + 1}月${date.getDate()}日`;
+}
+
+function platformName(value) {
+  return { trip: "Trip.com", booking: "Booking.com", agoda: "Agoda", google_hotels: "Google Hotels" }[value] || value;
+}
+
+function appendCell(row, text, className = "") {
+  const cell = document.createElement("td");
+  cell.textContent = text;
+  if (className) cell.className = className;
+  row.append(cell);
+  return cell;
+}
+
+function renderResults(data) {
+  const best = data.best_overall;
+  if (best) {
+    $("#best-dates").textContent = `${shortDate(best.checkin)} → ${shortDate(best.checkout)}`;
+    $("#best-room").textContent = [best.room_name, best.meal_plan, best.cancellation_policy].filter(Boolean).join(" ／ ");
+    $("#best-platform").textContent = platformName(best.platform);
+    $("#best-price").textContent = price(best.final_price, best.currency);
+    $("#best-nightly").textContent = best.nightly_price ? `1泊換算 ${price(best.nightly_price, best.currency)}` : "宿泊期間の合計";
+  } else {
+    $("#best-dates").textContent = "比較可能な料金なし";
+    $("#best-room").textContent = "各サイトの取得状況をご確認ください。";
+    $("#best-platform").textContent = "—";
+    $("#best-price").textContent = "—";
+    $("#best-nightly").textContent = "";
+  }
+
+  elements.resultsBody.replaceChildren();
+  elements.statusList.replaceChildren();
+  (data.stays || []).forEach((stay) => {
+    const row = document.createElement("tr");
+    appendCell(row, stay.checkin);
+    appendCell(row, stay.checkout);
+    appendCell(row, stay.best_offer ? platformName(stay.best_offer.platform) : "料金取得なし", stay.best_offer ? "" : "no-rate");
+    appendCell(row, stay.best_offer ? price(stay.best_offer.final_price, stay.best_offer.currency) : "—", "price-cell");
+    const linkCell = appendCell(row, "");
+    if (stay.best_offer?.source_url) {
+      const link = document.createElement("a");
+      link.className = "rate-link"; link.textContent = "予約ページ ↗"; link.href = stay.best_offer.source_url;
+      link.target = "_blank"; link.rel = "noopener noreferrer"; linkCell.append(link);
+    }
+    elements.resultsBody.append(row);
+
+    const dateLabel = document.createElement("div");
+    dateLabel.className = "status-date";
+    dateLabel.textContent = `${stay.checkin} ～ ${stay.checkout}`;
+    elements.statusList.append(dateLabel);
+    Object.entries(stay.statuses || {}).forEach(([platform, status]) => {
+      const item = document.createElement("div"); item.className = "status-row";
+      const platformElement = document.createElement("span"); platformElement.textContent = platformName(platform);
+      const statusElement = document.createElement("span"); statusElement.className = "status-code"; statusElement.textContent = statusLabels[status] || status;
+      const diagnosisElement = document.createElement("span"); diagnosisElement.textContent = stay.diagnoses?.[platform] || "";
+      item.append(platformElement, statusElement, diagnosisElement); elements.statusList.append(item);
+    });
+  });
+  $("#generated-at").textContent = `取得: ${new Date(data.generated_at).toLocaleString("ja-JP")}`;
+  setView("results");
+}
+
+elements.searchForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const hotel = selectedHotel();
+  if (!hotel) { setView("error", "ホテルを選択してください。"); return; }
+  const start = $("#window-start").value;
+  const end = $("#window-end").value;
+  if (end <= start) { setView("error", "候補期間の終了日は開始日より後にしてください。"); return; }
+  const payload = {
+    hotel_name: hotel.name, city: hotel.city, window_start: start, window_end: end,
+    nights: Number($("#nights").value), adults: Number($("#adults").value), children: Number($("#children").value),
+    currency: "JPY", locale: "ja-JP", market: "JP", known_urls: hotel.urls || {}, verified_urls_only: true,
+    include_fallback_offers: false
+  };
+  elements.searchButton.disabled = true; setView("loading");
+  try {
+    const result = await api("/meta/quote/date-window", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    renderResults(result);
+  } catch (error) {
+    setView("error", `${error.message} PowerShellの画面に詳しい情報が表示されている場合があります。`);
+  } finally { elements.searchButton.disabled = false; }
+});
+
+function clearRegisterForm() {
+  elements.registerForm.reset();
+  $("#register-strict").checked = true;
+  elements.registerError.hidden = true;
+  elements.registerError.textContent = "";
+}
+
+function openRegister(hotel = null) {
+  clearRegisterForm();
+  if (hotel) {
+    $("#register-name").value = hotel.name || ""; $("#register-city").value = hotel.city || "";
+    $("#register-aliases").value = (hotel.aliases || []).join(", "); $("#register-strict").checked = hotel.strict !== false;
+    $("#register-trip").value = hotel.urls?.trip || ""; $("#register-agoda").value = hotel.urls?.agoda || "";
+    $("#register-booking").value = hotel.urls?.booking || ""; $("#register-google").value = hotel.urls?.google_hotels || "";
+  }
+  elements.dialog.showModal();
+}
+
+$("#open-register").addEventListener("click", () => openRegister());
+elements.editHotel.addEventListener("click", () => openRegister(selectedHotel()));
+$("#close-register").addEventListener("click", () => elements.dialog.close());
+$("#cancel-register").addEventListener("click", () => elements.dialog.close());
+elements.dialog.addEventListener("click", (event) => { if (event.target === elements.dialog) elements.dialog.close(); });
+elements.hotelSelect.addEventListener("change", updateHotelHint);
+
+elements.registerForm.addEventListener("submit", async (event) => {
+  event.preventDefault();
+  const urls = {
+    trip: $("#register-trip").value.trim(), agoda: $("#register-agoda").value.trim(),
+    booking: $("#register-booking").value.trim(), google_hotels: $("#register-google").value.trim()
+  };
+  Object.keys(urls).forEach((key) => { if (!urls[key]) delete urls[key]; });
+  const name = $("#register-name").value.trim();
+  const payload = {
+    name, city: $("#register-city").value.trim(),
+    aliases: $("#register-aliases").value.split(",").map((item) => item.trim()).filter(Boolean),
+    strict: $("#register-strict").checked, urls
+  };
+  elements.saveHotel.disabled = true; elements.registerError.hidden = true;
+  try {
+    await api("/api/hotels", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload) });
+    await loadHotels(name); elements.dialog.close(); setView("empty");
+  } catch (error) {
+    elements.registerError.textContent = error.message; elements.registerError.hidden = false;
+  } finally { elements.saveHotel.disabled = false; }
+});
+
+setInitialDates();
+loadHotels().catch((error) => setView("error", `ホテル一覧を読み込めませんでした: ${error.message}`));

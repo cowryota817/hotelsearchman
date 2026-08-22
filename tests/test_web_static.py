@@ -1,0 +1,15 @@
+from pathlib import Path
+
+
+STATIC_DIR = Path(__file__).parents[1] / "src" / "hotelrate" / "apps" / "api" / "static"
+
+
+def test_web_app_assets_exist_and_use_local_api() -> None:
+    html = (STATIC_DIR / "index.html").read_text(encoding="utf-8")
+    script = (STATIC_DIR / "app.js").read_text(encoding="utf-8")
+
+    assert "ホテル料金サーチ" in html
+    assert 'fetch(url, options)' in script
+    assert '"/api/hotels"' in script
+    assert '"/meta/quote/date-window"' in script
+    assert "verified_urls_only: true" in script

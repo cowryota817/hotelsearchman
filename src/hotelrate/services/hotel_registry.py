@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+import os
+import tempfile
 import unicodedata
 from dataclasses import dataclass
 from pathlib import Path
@@ -60,6 +62,91 @@ class HotelRegistry:
                 strict=bool(entry.get("strict", False)),
             )
         return None
+
+    def list_entries(self) -> list[dict]:
+        """Return validated registry entries for user-facing management screens."""
+        entries: list[dict] = []
+        for entry in self._entries():
+            name = str(entry.get("name", "")).strip()
+            if not name:
+                continue
+            aliases = entry.get("aliases", [])
+            entries.append(
+                {
+                    "name": name,
+                    "city": str(entry.get("city", "")).strip(),
+                    "aliases": [str(item).strip() for item in aliases if str(item).strip()]
+                    if isinstance(aliases, list)
+                    else [],
+                    "strict": bool(entry.get("strict", True)),
+                    "urls": self._validated_urls(entry.get("urls", {})),
+                    "unavailable_platforms": self._platform_notes(
+                        entry.get("unavailable_platforms", {})
+                    ),
+                }
+            )
+        return entries
+
+    def upsert(self, entry: dict) -> dict:
+        """Insert or replace one hotel and atomically persist the registry file."""
+        name = str(entry.get("name", "")).strip()
+        if not name:
+            raise ValueError("hotel name is required")
+
+        urls = self._validated_urls(entry.get("urls", {}))
+        submitted_urls = entry.get("urls", {})
+        if isinstance(submitted_urls, dict):
+            nonempty_count = sum(bool(str(value).strip()) for value in submitted_urls.values())
+            if len(urls) != nonempty_count:
+                raise ValueError("one or more platform URLs do not match the selected platform")
+        if not urls:
+            raise ValueError("at least one verified platform URL is required")
+
+        aliases = entry.get("aliases", [])
+        normalized_entry = {
+            "name": name,
+            "city": str(entry.get("city", "")).strip(),
+            "aliases": [str(item).strip() for item in aliases if str(item).strip()]
+            if isinstance(aliases, list)
+            else [],
+            "strict": bool(entry.get("strict", True)),
+            "unavailable_platforms": self._platform_notes(
+                entry.get("unavailable_platforms", {})
+            ),
+            "urls": urls,
+        }
+
+        entries = self._entries()
+        target = self._normalize(name)
+        replaced = False
+        for index, existing in enumerate(entries):
+            if self._normalize(str(existing.get("name", ""))) == target:
+                entries[index] = normalized_entry
+                replaced = True
+                break
+        if not replaced:
+            entries.append(normalized_entry)
+        self._write_entries(entries)
+        return normalized_entry
+
+    def _write_entries(self, entries: list[dict]) -> None:
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        payload = json.dumps({"hotels": entries}, ensure_ascii=False, indent=2) + "\n"
+        handle, temp_name = tempfile.mkstemp(
+            prefix=f".{self.path.name}.", suffix=".tmp", dir=self.path.parent
+        )
+        try:
+            with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as temp_file:
+                temp_file.write(payload)
+                temp_file.flush()
+                os.fsync(temp_file.fileno())
+            os.replace(temp_name, self.path)
+        except Exception:
+            try:
+                os.unlink(temp_name)
+            except FileNotFoundError:
+                pass
+            raise
 
     def _entries(self) -> list[dict]:
         if not self.path.exists():

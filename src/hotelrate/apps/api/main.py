@@ -1,11 +1,16 @@
 from __future__ import annotations
 
 from datetime import date
+from pathlib import Path
 from uuid import UUID
 
-from fastapi import Depends, FastAPI, Query
+from fastapi import Depends, FastAPI, HTTPException, Query
+from fastapi.responses import FileResponse
+from fastapi.staticfiles import StaticFiles
+from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from hotelrate.config import get_settings
 from hotelrate.infra.db import get_session
 from hotelrate.infra.repository import RateRepository
 from hotelrate.logging import configure_logging
@@ -18,6 +23,7 @@ from hotelrate.schemas import (
     Platform,
 )
 from hotelrate.services import LiveQuoteService
+from hotelrate.services.hotel_registry import HotelRegistry
 
 configure_logging()
 
@@ -27,6 +33,38 @@ app = FastAPI(
     description="Multi-source hotel price snapshots and query API",
 )
 live_quote_service = LiveQuoteService()
+settings = get_settings()
+hotel_registry = HotelRegistry(settings.hotel_registry_path)
+static_dir = Path(__file__).with_name("static")
+app.mount("/assets", StaticFiles(directory=static_dir), name="assets")
+
+
+class HotelRegistryPayload(BaseModel):
+    name: str = Field(min_length=2, max_length=200)
+    city: str = Field(default="", max_length=100)
+    aliases: list[str] = Field(default_factory=list, max_length=20)
+    strict: bool = True
+    urls: dict[str, str] = Field(default_factory=dict)
+    unavailable_platforms: dict[str, str] = Field(default_factory=dict)
+
+
+@app.get("/", include_in_schema=False)
+async def web_app() -> FileResponse:
+    return FileResponse(static_dir / "index.html")
+
+
+@app.get("/api/hotels")
+async def list_registered_hotels() -> dict:
+    return {"hotels": hotel_registry.list_entries()}
+
+
+@app.post("/api/hotels", status_code=201)
+async def register_hotel(payload: HotelRegistryPayload) -> dict:
+    try:
+        hotel = hotel_registry.upsert(payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"hotel": hotel}
 
 
 @app.get("/health")

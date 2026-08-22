@@ -59,6 +59,54 @@ def test_registry_does_not_match_a_different_city(tmp_path) -> None:
     assert registry.resolve(hotel_name="小川屋", city="京都") is None
 
 
+def test_registry_lists_and_upserts_entries_atomically(tmp_path) -> None:
+    path = _write_registry(tmp_path)
+    registry = HotelRegistry(path)
+
+    saved = registry.upsert(
+        {
+            "name": "新しい宿",
+            "city": "高山",
+            "aliases": ["New Inn"],
+            "strict": True,
+            "urls": {"agoda": "https://www.agoda.com/new-inn/hotel/takayama-jp.html"},
+        }
+    )
+
+    assert saved["name"] == "新しい宿"
+    assert [entry["name"] for entry in registry.list_entries()] == [
+        "下呂温泉 小川屋",
+        "新しい宿",
+    ]
+    payload = json.loads((tmp_path / "hotels.json").read_text(encoding="utf-8"))
+    assert payload["hotels"][1]["urls"] == {
+        "agoda": "https://www.agoda.com/new-inn/hotel/takayama-jp.html"
+    }
+
+
+def test_registry_upsert_replaces_same_name_and_rejects_wrong_domain(tmp_path) -> None:
+    registry = HotelRegistry(_write_registry(tmp_path))
+    registry.upsert(
+        {
+            "name": "下呂温泉 小川屋",
+            "city": "下呂",
+            "urls": {"trip": "https://www.trip.com/hotels/detail/?hotelId=1679128"},
+        }
+    )
+
+    entries = registry.list_entries()
+    assert len(entries) == 1
+    assert entries[0]["urls"]["trip"].endswith("hotelId=1679128")
+
+    with pytest.raises(ValueError, match="do not match"):
+        registry.upsert(
+            {
+                "name": "危険な登録",
+                "urls": {"agoda": "https://example.com/not-agoda"},
+            }
+        )
+
+
 @pytest.mark.asyncio
 async def test_strict_registry_skips_platform_without_verified_url(tmp_path, monkeypatch) -> None:
     settings = Settings(
