@@ -24,6 +24,17 @@ def parse_args() -> argparse.Namespace:
     parser.add_argument("--nights", type=int, default=2, help="宿泊数 (default: 2)")
     parser.add_argument("--adults", type=int, default=2, help="大人人数 (default: 2)")
     parser.add_argument("--children", type=int, default=0, help="子ども人数 (default: 0)")
+    parser.add_argument(
+        "--children-ages",
+        default="",
+        help="子どもの年齢をカンマ区切りで指定（例: 3,7）",
+    )
+    parser.add_argument(
+        "--room-filter",
+        action="append",
+        default=[],
+        help="部屋条件。複数指定可（例: --room-filter 露天風呂付き --room-filter 禁煙）",
+    )
     parser.add_argument("--currency", default="JPY", help="通貨 (default: JPY)")
     parser.add_argument(
         "--platforms",
@@ -69,6 +80,15 @@ def _known_urls(args: argparse.Namespace) -> dict[str, str]:
         Platform.GOOGLE_HOTELS.value: args.google_url,
     }
     return {platform: url for platform, url in pairs.items() if url}
+
+
+def _children_ages(value: str) -> list[int]:
+    if not value.strip():
+        return []
+    try:
+        return [int(item.strip()) for item in value.split(",") if item.strip()]
+    except ValueError as exc:
+        raise SystemExit("--children-agesは 3,7 のように数字をカンマ区切りで指定してください") from exc
 
 
 def _price(amount: object, currency: str) -> str:
@@ -173,6 +193,8 @@ async def run(args: argparse.Namespace) -> int:
         nights=args.nights,
         adults=args.adults,
         children=args.children,
+        children_ages=_children_ages(args.children_ages),
+        room_filters=args.room_filter,
         currency=args.currency.upper(),
         locale=settings.default_locale,
         market=settings.default_market,

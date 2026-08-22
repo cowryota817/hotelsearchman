@@ -93,6 +93,38 @@ function platformName(value) {
   return { trip: "Trip.com", booking: "Booking.com", agoda: "Agoda", google_hotels: "Google Hotels" }[value] || value;
 }
 
+function renderChildAgeFields() {
+  const count = Number($("#children").value);
+  const section = $("#child-age-section");
+  const container = $("#child-age-fields");
+  const previous = [...container.querySelectorAll("select")].map((select) => select.value);
+  container.replaceChildren();
+  section.hidden = count === 0;
+  for (let index = 0; index < count; index += 1) {
+    const label = document.createElement("label");
+    label.className = "field";
+    const title = document.createElement("span");
+    title.textContent = `子ども${index + 1}`;
+    const select = document.createElement("select");
+    select.className = "child-age";
+    select.setAttribute("aria-label", `子ども${index + 1}の年齢`);
+    for (let age = 0; age <= 17; age += 1) {
+      select.add(new Option(age === 0 ? "0歳（乳児）" : `${age}歳`, String(age)));
+    }
+    select.value = previous[index] ?? "0";
+    label.append(title, select);
+    container.append(label);
+  }
+}
+
+function selectedRoomFilters() {
+  const presets = [...document.querySelectorAll('input[name="room-filter"]:checked')]
+    .map((input) => input.value);
+  const keywords = $("#room-keywords").value.split(/[、,]/)
+    .map((value) => value.trim()).filter(Boolean);
+  return [...new Set([...presets, ...keywords])];
+}
+
 function appendCell(row, text, className = "") {
   const cell = document.createElement("td");
   cell.textContent = text;
@@ -110,8 +142,11 @@ function renderResults(data) {
     $("#best-price").textContent = price(best.final_price, best.currency);
     $("#best-nightly").textContent = best.nightly_price ? `1泊換算 ${price(best.nightly_price, best.currency)}` : "宿泊期間の合計";
   } else {
-    $("#best-dates").textContent = "比較可能な料金なし";
-    $("#best-room").textContent = "各サイトの取得状況をご確認ください。";
+    const hasRoomFilters = (data.request?.room_filters || []).length > 0;
+    $("#best-dates").textContent = hasRoomFilters ? "条件に合う部屋なし" : "比較可能な料金なし";
+    $("#best-room").textContent = hasRoomFilters
+      ? `指定条件: ${data.request.room_filters.join("・")}`
+      : "各サイトの取得状況をご確認ください。";
     $("#best-platform").textContent = "—";
     $("#best-price").textContent = "—";
     $("#best-nightly").textContent = "";
@@ -159,6 +194,8 @@ elements.searchForm.addEventListener("submit", async (event) => {
   const payload = {
     hotel_name: hotel.name, city: hotel.city, window_start: start, window_end: end,
     nights: Number($("#nights").value), adults: Number($("#adults").value), children: Number($("#children").value),
+    children_ages: [...document.querySelectorAll(".child-age")].map((select) => Number(select.value)),
+    room_filters: selectedRoomFilters(),
     currency: "JPY", locale: "ja-JP", market: "JP", known_urls: hotel.urls || {}, verified_urls_only: true,
     include_fallback_offers: false
   };
@@ -195,6 +232,7 @@ $("#close-register").addEventListener("click", () => elements.dialog.close());
 $("#cancel-register").addEventListener("click", () => elements.dialog.close());
 elements.dialog.addEventListener("click", (event) => { if (event.target === elements.dialog) elements.dialog.close(); });
 elements.hotelSelect.addEventListener("change", updateHotelHint);
+$("#children").addEventListener("change", renderChildAgeFields);
 
 elements.registerForm.addEventListener("submit", async (event) => {
   event.preventDefault();
@@ -219,4 +257,5 @@ elements.registerForm.addEventListener("submit", async (event) => {
 });
 
 setInitialDates();
+renderChildAgeFields();
 loadHotels().catch((error) => setView("error", `ホテル一覧を読み込めませんでした: ${error.message}`));

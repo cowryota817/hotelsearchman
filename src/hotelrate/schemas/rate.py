@@ -3,10 +3,10 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class Platform(str, Enum):
@@ -16,12 +16,16 @@ class Platform(str, Enum):
     AGODA = "agoda"
 
 
+ChildAge = Annotated[int, Field(ge=0, le=17)]
+
+
 class SearchRequest(BaseModel):
     platform_hotel_id: str
     checkin: date
     checkout: date
     adults: int = Field(default=2, ge=1, le=8)
     children: int = Field(default=0, ge=0, le=6)
+    children_ages: list[ChildAge] = Field(default_factory=list, max_length=6)
     currency: str = Field(
         default="USD",
         min_length=3,
@@ -47,6 +51,12 @@ class SearchRequest(BaseModel):
         if value == "":
             return None
         return value
+
+    @model_validator(mode="after")
+    def _validate_children_ages(self) -> "SearchRequest":
+        if self.children_ages and len(self.children_ages) != self.children:
+            raise ValueError("children_ages must contain one age for each child")
+        return self
 
 
 class RawRateOffer(BaseModel):

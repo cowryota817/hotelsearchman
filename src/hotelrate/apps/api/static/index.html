@@ -79,9 +79,35 @@
                 <option value="1">1名</option>
                 <option value="2">2名</option>
                 <option value="3">3名</option>
+                <option value="4">4名</option>
+                <option value="5">5名</option>
+                <option value="6">6名</option>
               </select>
             </label>
           </div>
+
+          <div id="child-age-section" class="subsection" hidden>
+            <div class="subsection-heading">
+              <strong>子どもの年齢</strong>
+              <small>宿泊日時点の年齢を選択してください。料金・添い寝条件に使われます。</small>
+            </div>
+            <div id="child-age-fields" class="age-grid"></div>
+          </div>
+
+          <fieldset class="room-filter-section">
+            <legend>部屋の条件 <small>任意</small></legend>
+            <p>取得した部屋名の文言で判定します。複数選択した場合は、すべての条件に合う部屋だけを表示します。</p>
+            <div class="filter-chips">
+              <label><input type="checkbox" name="room-filter" value="露天風呂付き" /><span>露天風呂付き</span></label>
+              <label><input type="checkbox" name="room-filter" value="禁煙" /><span>禁煙</span></label>
+              <label><input type="checkbox" name="room-filter" value="和室" /><span>和室</span></label>
+              <label><input type="checkbox" name="room-filter" value="洋室" /><span>洋室</span></label>
+            </div>
+            <label class="field keyword-field">
+              <span>部屋名キーワード</span>
+              <input id="room-keywords" placeholder="例：川側、スイート（カンマ区切り）" />
+            </label>
+          </fieldset>
 
           <div class="form-actions">
             <button class="primary-button" id="search-button" type="submit">

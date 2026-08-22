@@ -142,3 +142,98 @@ async def test_quote_date_window_excludes_live_fallback_prices(monkeypatch) -> N
 
     assert response.stays[0].offers == []
     assert response.best_overall is None
+
+
+@pytest.mark.asyncio
+async def test_quote_date_window_filters_room_names_and_passes_child_ages(monkeypatch) -> None:
+    service = LiveQuoteService(Settings(_env_file=None, demo_mode=False))
+    received_ages = []
+
+    async def fake_quote(request, on_progress=None) -> LiveQuoteResponse:
+        received_ages.append(request.children_ages)
+        return LiveQuoteResponse(
+            request=request,
+            results=[
+                LivePlatformResult(
+                    platform=Platform.TRIP,
+                    status=QuoteStatus.SUCCESS,
+                    offers=[
+                        LiveOffer(
+                            room_name="Standard Room Non-Smoking",
+                            final_price=Decimal("20000"),
+                            base_price=Decimal("20000"),
+                            tax_fee=Decimal("0"),
+                            currency="JPY",
+                            mode="structured_api",
+                        ),
+                        LiveOffer(
+                            room_name="Japanese-Style Room with Private Open-Air Bath Non-Smoking",
+                            final_price=Decimal("35000"),
+                            base_price=Decimal("35000"),
+                            tax_fee=Decimal("0"),
+                            currency="JPY",
+                            mode="structured_api",
+                        ),
+                    ],
+                )
+            ],
+        )
+
+    monkeypatch.setattr(service, "quote", fake_quote)
+    response = await service.quote_date_window(
+        DateWindowQuoteRequest(
+            hotel_name="Test Hotel",
+            window_start=date(2026, 9, 14),
+            window_end=date(2026, 9, 16),
+            nights=2,
+            children=2,
+            children_ages=[3, 7],
+            room_filters=["露天風呂付き", "禁煙", "和室"],
+        )
+    )
+
+    assert received_ages == [[3, 7]]
+    assert response.best_overall is not None
+    assert "Open-Air Bath" in response.best_overall.room_name
+    assert response.best_overall.final_price == Decimal("35000")
+
+
+@pytest.mark.asyncio
+async def test_quote_date_window_reports_no_matching_room(monkeypatch) -> None:
+    service = LiveQuoteService(Settings(_env_file=None, demo_mode=False))
+
+    async def fake_quote(request, on_progress=None) -> LiveQuoteResponse:
+        return LiveQuoteResponse(
+            request=request,
+            results=[
+                LivePlatformResult(
+                    platform=Platform.AGODA,
+                    status=QuoteStatus.SUCCESS,
+                    offers=[
+                        LiveOffer(
+                            room_name="Standard Room",
+                            final_price=Decimal("18000"),
+                            base_price=Decimal("18000"),
+                            tax_fee=Decimal("0"),
+                            currency="JPY",
+                            mode="structured_api",
+                        )
+                    ],
+                )
+            ],
+        )
+
+    monkeypatch.setattr(service, "quote", fake_quote)
+    response = await service.quote_date_window(
+        DateWindowQuoteRequest(
+            hotel_name="Test Hotel",
+            window_start=date(2026, 9, 14),
+            window_end=date(2026, 9, 16),
+            nights=2,
+            room_filters=["露天風呂付き"],
+        )
+    )
+
+    assert response.best_overall is None
+    assert response.stays[0].statuses["agoda"] == QuoteStatus.NO_OFFERS
+    assert "部屋条件" in response.stays[0].diagnoses["agoda"]

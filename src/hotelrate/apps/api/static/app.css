@@ -91,6 +91,24 @@ button { color: inherit; }
 .hotel-field { margin-bottom: 20px; }
 .date-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; }
 .count-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 18px; }
+.subsection { margin-top: 18px; padding: 15px; border-radius: 14px; background: #f0f4f0; }
+.subsection-heading { display: flex; justify-content: space-between; gap: 12px; align-items: baseline; }
+.subsection-heading strong { font-size: 12px; }
+.subsection-heading small { color: var(--ink-soft); font-size: 10px; line-height: 1.5; text-align: right; }
+.age-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 12px; }
+.age-grid .field > span { font-size: 10px; }
+.age-grid select { min-height: 42px; }
+.room-filter-section { margin: 20px 0 0; padding: 16px; border: 1px solid var(--line); border-radius: 14px; }
+.room-filter-section legend { padding: 0 7px; font-size: 12px; font-weight: 700; }
+.room-filter-section legend small { color: var(--ink-soft); font-weight: 500; }
+.room-filter-section > p { margin: 0 0 12px; color: var(--ink-soft); font-size: 10px; line-height: 1.5; }
+.filter-chips { display: flex; flex-wrap: wrap; gap: 8px; }
+.filter-chips label { cursor: pointer; }
+.filter-chips input { position: absolute; opacity: 0; pointer-events: none; }
+.filter-chips span { display: block; padding: 8px 11px; border: 1px solid #cbd5cf; border-radius: 999px; background: #fff; font-size: 11px; font-weight: 600; transition: .15s ease; }
+.filter-chips input:checked + span { border-color: var(--ink); background: var(--ink); color: #fff; }
+.filter-chips input:focus-visible + span { box-shadow: 0 0 0 3px rgba(23, 63, 58, .14); }
+.keyword-field { margin-top: 14px; }
 .form-actions { margin-top: 26px; display: grid; gap: 10px; }
 
 .primary-button, .ghost-button, .text-button, .icon-button {
@@ -182,6 +200,9 @@ dialog::backdrop { background: rgba(13, 32, 29, .55); backdrop-filter: blur(4px)
   .search-form, .results-panel { border-radius: 18px; }
   .date-grid { grid-template-columns: 1fr; }
   .count-grid { gap: 8px; }
+  .age-grid { grid-template-columns: repeat(2, 1fr); }
+  .subsection-heading { display: block; }
+  .subsection-heading small { display: block; margin-top: 4px; text-align: left; }
   .best-card { align-items: start; flex-direction: column; }
   .best-price-block { text-align: left; }
   .status-row { grid-template-columns: 90px 1fr; }

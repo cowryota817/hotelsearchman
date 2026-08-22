@@ -118,6 +118,7 @@ class BookingCollector(BaseCollector):
             "group_children": request.children,
             "req_adults": request.adults,
             "req_children": request.children,
+            "age": request.children_ages,
             "no_rooms": 1,
             "sb_price_type": "total",
             "selected_currency": request.currency,

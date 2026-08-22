@@ -4,6 +4,7 @@ import asyncio
 import logging
 import re
 import time
+import unicodedata
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -59,6 +60,18 @@ class AttemptState:
 
 class LiveQuoteService:
     FALLBACK_MODES = {"text_fallback", "url_fallback", "demo", "firecrawl_fallback"}
+    ROOM_FILTER_ALIASES = {
+        "露天風呂付き": (
+            "露天風呂",
+            "open air bath",
+            "open-air bath",
+            "private outdoor bath",
+            "outdoor bath",
+        ),
+        "禁煙": ("禁煙", "non smoking", "non-smoking", "smoke free", "smoke-free"),
+        "和室": ("和室", "japanese style", "japanese-style", "tatami"),
+        "洋室": ("洋室", "western style", "western-style"),
+    }
 
     def __init__(self, settings: Settings | None = None) -> None:
         self.settings = settings or get_settings()
@@ -268,6 +281,7 @@ class LiveQuoteService:
                 checkout=checkout,
                 adults=request.adults,
                 children=request.children,
+                children_ages=request.children_ages,
                 currency=request.currency.upper(),
                 locale=request.locale,
                 market=request.market,
@@ -294,6 +308,8 @@ class LiveQuoteService:
                         continue
                     if offer.final_price <= 0:
                         continue
+                    if not self._room_matches_filters(offer.room_name, request.room_filters):
+                        continue
                     candidates.append(
                         DateWindowOffer(
                             checkin=checkin,
@@ -316,6 +332,11 @@ class LiveQuoteService:
                     )
                 if candidates:
                     offers.append(min(candidates, key=lambda item: item.final_price))
+                elif platform_result.offers and request.room_filters:
+                    statuses[platform_result.platform.value] = QuoteStatus.NO_OFFERS
+                    diagnoses[platform_result.platform.value] = (
+                        "指定した部屋条件に一致するプランがありません"
+                    )
 
             offers.sort(key=lambda item: item.final_price)
             best_offer = offers[0] if offers else None
@@ -339,6 +360,25 @@ class LiveQuoteService:
             stays=stays,
             best_overall=best_overall,
         )
+
+    @classmethod
+    def _room_matches_filters(cls, room_name: str, filters: list[str]) -> bool:
+        if not filters:
+            return True
+        normalized_room = cls._normalize_room_text(room_name)
+        for raw_filter in filters:
+            filter_name = raw_filter.strip()
+            if not filter_name:
+                continue
+            aliases = cls.ROOM_FILTER_ALIASES.get(filter_name, (filter_name,))
+            if not any(cls._normalize_room_text(alias) in normalized_room for alias in aliases):
+                return False
+        return True
+
+    @staticmethod
+    def _normalize_room_text(value: str) -> str:
+        normalized = unicodedata.normalize("NFKC", value).casefold()
+        return " ".join(normalized.replace("_", " ").split())
 
     async def _quote_one_platform(
         self,
@@ -441,6 +481,7 @@ class LiveQuoteService:
                 checkout=checkout,
                 adults=request.adults,
                 children=request.children,
+                children_ages=request.children_ages,
                 currency=request.currency,
                 locale=request.locale,
                 market=request.market,

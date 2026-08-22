@@ -138,6 +138,7 @@ def register_tools(mcp: FastMCP) -> None:
         city: str = "",
         adults: int = 2,
         children: int = 0,
+        children_ages: list[int] | None = None,
         currency: str | None = None,
         platforms: list[str] | None = None,
         locale: str | None = None,
@@ -158,6 +159,7 @@ def register_tools(mcp: FastMCP) -> None:
             city: City name to help URL discovery (e.g. "Tokyo")
             adults: Number of adults (1-8, default: 2)
             children: Number of children (0-6, default: 0)
+            children_ages: Each child's age at check-in (0-17)
             currency: ISO 4217 currency code (default: configured value, initially "JPY")
             platforms: List of platforms to query. Options: "trip", "booking",
                       "agoda", "google_hotels". Default: all enabled platforms.
@@ -195,6 +197,7 @@ def register_tools(mcp: FastMCP) -> None:
             checkout=co,
             adults=adults,
             children=children,
+            children_ages=children_ages or [],
             currency=currency or settings.default_currency,
             platforms=platform_list,
             locale=locale or settings.default_locale,
@@ -217,6 +220,8 @@ def register_tools(mcp: FastMCP) -> None:
         city: str = "",
         adults: int = 2,
         children: int = 0,
+        children_ages: list[int] | None = None,
+        room_filters: list[str] | None = None,
         currency: str | None = None,
         platforms: list[str] | None = None,
         locale: str | None = None,
@@ -256,6 +261,8 @@ def register_tools(mcp: FastMCP) -> None:
             nights=nights,
             adults=adults,
             children=children,
+            children_ages=children_ages or [],
+            room_filters=room_filters or [],
             currency=currency or settings.default_currency,
             platforms=_resolve_platforms(platforms),
             locale=locale or settings.default_locale,

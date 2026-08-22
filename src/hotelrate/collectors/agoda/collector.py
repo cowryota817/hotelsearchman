@@ -127,6 +127,7 @@ class AgodaCollector(BaseCollector):
         query = {
             "adults": request.adults,
             "children": request.children,
+            "childAges": ",".join(str(age) for age in request.children_ages),
             "rooms": 1,
             "checkIn": request.checkin.isoformat(),
             "los": (request.checkout - request.checkin).days,

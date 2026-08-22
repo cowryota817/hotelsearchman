@@ -692,12 +692,12 @@ class BaseCollector(ABC):
 
     def merge_url_query(self, url: str, updates: dict[str, Any]) -> str:
         parsed = urlparse(url)
-        existing = dict(parse_qsl(parsed.query, keep_blank_values=True))
+        existing: dict[str, Any] = dict(parse_qsl(parsed.query, keep_blank_values=True))
 
         for key, value in updates.items():
             if value is None:
                 continue
-            existing[key] = str(value)
+            existing[key] = value if isinstance(value, (list, tuple)) else str(value)
 
         query = urlencode(existing, doseq=True)
         return urlunparse(parsed._replace(query=query))

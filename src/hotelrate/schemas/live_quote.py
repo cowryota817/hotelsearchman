@@ -6,7 +6,7 @@ from enum import Enum
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
-from hotelrate.schemas.rate import Platform
+from hotelrate.schemas.rate import ChildAge, Platform
 
 
 class QuoteStatus(str, Enum):
@@ -34,6 +34,7 @@ class LiveQuoteRequest(BaseModel):
     checkout: date
     adults: int = Field(default=2, ge=1, le=8)
     children: int = Field(default=0, ge=0, le=6)
+    children_ages: list[ChildAge] = Field(default_factory=list, max_length=6)
     currency: str = Field(default="USD", min_length=3, max_length=3)
     locale: str = Field(
         default="en-US",
@@ -58,6 +59,12 @@ class LiveQuoteRequest(BaseModel):
         if value == "":
             return None
         return value
+
+    @model_validator(mode="after")
+    def _validate_children_ages(self) -> "LiveQuoteRequest":
+        if self.children_ages and len(self.children_ages) != self.children:
+            raise ValueError("children_ages must contain one age for each child")
+        return self
 
 
 class LiveOffer(BaseModel):
@@ -115,6 +122,8 @@ class DateWindowQuoteRequest(BaseModel):
     nights: int = Field(default=2, ge=1, le=30)
     adults: int = Field(default=2, ge=1, le=8)
     children: int = Field(default=0, ge=0, le=6)
+    children_ages: list[ChildAge] = Field(default_factory=list, max_length=6)
+    room_filters: list[str] = Field(default_factory=list, max_length=8)
     currency: str = Field(default="JPY", min_length=3, max_length=3)
     locale: str = Field(default="ja-JP", min_length=2, max_length=35)
     market: str | None = Field(default="JP", pattern=r"^[A-Za-z]{2}$")
@@ -132,6 +141,8 @@ class DateWindowQuoteRequest(BaseModel):
 
     @model_validator(mode="after")
     def _validate_window(self) -> "DateWindowQuoteRequest":
+        if self.children_ages and len(self.children_ages) != self.children:
+            raise ValueError("children_ages must contain one age for each child")
         window_days = (self.window_end - self.window_start).days
         if window_days < self.nights:
             raise ValueError(

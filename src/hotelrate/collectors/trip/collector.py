@@ -98,6 +98,7 @@ class TripCollector(BaseCollector):
             "checkOut": request.checkout.isoformat(),
             "adult": request.adults,
             "children": request.children,
+            "ages": ",".join(str(age) for age in request.children_ages),
             "crn": 1,
             "curr": request.currency,
             "barcurr": request.currency,
