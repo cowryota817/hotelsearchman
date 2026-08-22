@@ -5,11 +5,11 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "hotelrate-mcp"
 version = "0.3.0"
-description = "MCP Server & CLI for real-time multi-platform hotel price comparison (Trip.com, Booking.com, Agoda, Google Hotels)"
+description = "Find the cheapest consecutive hotel stay across major OTAs including Rakuten Travel"
 readme = "README.md"
 license = "MIT"
 requires-python = ">=3.12"
-keywords = ["mcp", "hotel", "price-comparison", "travel", "ota", "crawl", "booking", "trip", "agoda"]
+keywords = ["mcp", "hotel", "price-comparison", "travel", "ota", "crawl", "booking", "trip", "agoda", "rakuten"]
 classifiers = [
   "Development Status :: 4 - Beta",
   "Intended Audience :: Developers",
@@ -21,7 +21,7 @@ authors = [
   {name = "Sean", email = "shantianfenghk@gmail.com"},
 ]
 dependencies = [
-  "mcp[cli]>=1.20.0",
+  "mcp[cli]>=1.20.0,<2.0.0",
   "pydantic>=2.11.0",
   "pydantic-settings>=2.9.0",
   "httpx>=0.28.0",
@@ -31,14 +31,16 @@ dependencies = [
 ]
 
 [project.urls]
-Homepage = "https://github.com/seanbabalala/hotelrate-crawl"
-Repository = "https://github.com/seanbabalala/hotelrate-crawl"
-Issues = "https://github.com/seanbabalala/hotelrate-crawl/issues"
+Homepage = "https://github.com/cowryota817/hotelsearchman"
+Repository = "https://github.com/cowryota817/hotelsearchman"
+Issues = "https://github.com/cowryota817/hotelsearchman/issues"
 
 [project.optional-dependencies]
 api = [
   "fastapi>=0.116.0",
   "uvicorn[standard]>=0.35.0",
+  "sqlalchemy[asyncio]>=2.0.40",
+  "asyncpg>=0.30.0",
 ]
 worker = [
   "sqlalchemy[asyncio]>=2.0.40",
@@ -49,19 +51,26 @@ all = [
   "hotelrate-mcp[api,worker]",
 ]
 dev = [
-  "ruff>=0.11.0",
+  "fastapi>=0.116.0",
+  "sqlalchemy[asyncio]>=2.0.40",
+  "asyncpg>=0.30.0",
+  "ruff>=0.11.0,<0.12.0",
   "pytest>=8.3.0",
   "pytest-asyncio>=0.26.0",
 ]
 
 [project.scripts]
 hotelrate-mcp = "hotelrate.apps.mcp.server:main"
+hotelrate-web = "hotelrate.apps.api.launcher:main"
 
 [tool.setuptools]
 package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"hotelrate.apps.api" = ["static/*.html", "static/*.css", "static/*.js"]
 
 [tool.ruff]
 line-length = 100

@@ -7,6 +7,7 @@ from urllib.parse import parse_qs, parse_qsl, unquote, urlparse
 from playwright.async_api import async_playwright
 
 from hotelrate.collectors.base import BaseCollector
+from hotelrate.collectors.errors import AccessBlockedError
 from hotelrate.core.market_locale import booking_lang_param
 from hotelrate.schemas import Platform, RawRateOffer, SearchRequest
 
@@ -69,7 +70,7 @@ class BookingCollector(BaseCollector):
                     offers = await self.parse_text_price_fallback(page=page, request=request, max_offers=6)
                 offers = self._filter_text_fallback_outliers(offers)
                 if not offers and "pipl_consent" in str(page.url).lower():
-                    raise RuntimeError(
+                    raise AccessBlockedError(
                         "booking consent gate blocked; run scripts/platform_login_warmup.py --platform booking"
                     )
                 self.logger.info(
@@ -117,6 +118,7 @@ class BookingCollector(BaseCollector):
             "group_children": request.children,
             "req_adults": request.adults,
             "req_children": request.children,
+            "age": request.children_ages,
             "no_rooms": 1,
             "sb_price_type": "total",
             "selected_currency": request.currency,

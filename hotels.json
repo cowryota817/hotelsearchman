@@ -1,0 +1,21 @@
+{
+  "hotels": [
+    {
+      "name": "下呂温泉 小川屋",
+      "city": "下呂",
+      "aliases": [
+        "下呂温泉小川屋",
+        "小川屋",
+        "Gero Onsen Ogawaya"
+      ],
+      "strict": true,
+      "unavailable_platforms": {
+        "booking": "No verified Booking.com listing for the Ogawaya main property; Vacation STAY units are excluded"
+      },
+      "urls": {
+        "trip": "https://jp.trip.com/hotels/gero-hotel-detail-1679128/ogawaya/",
+        "agoda": "https://www.agoda.com/ja-jp/gero-onsen-ogawaya/hotel/gero-jp.html"
+      }
+    }
+  ]
+}

@@ -3,10 +3,10 @@ from __future__ import annotations
 from datetime import date, datetime, timezone
 from decimal import Decimal
 from enum import Enum
-from typing import Any
+from typing import Annotated, Any
 from uuid import UUID
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class Platform(str, Enum):
@@ -14,6 +14,19 @@ class Platform(str, Enum):
     BOOKING = "booking"
     GOOGLE_HOTELS = "google_hotels"
     AGODA = "agoda"
+    RAKUTEN = "rakuten"
+
+
+class ChildStayCategory(str, Enum):
+    ELEMENTARY_UPPER = "elementary_upper"
+    ELEMENTARY_LOWER = "elementary_lower"
+    INFANT_MEAL_BED = "infant_meal_bed"
+    INFANT_MEAL_ONLY = "infant_meal_only"
+    INFANT_BED_ONLY = "infant_bed_only"
+    INFANT_NO_MEAL_BED = "infant_no_meal_bed"
+
+
+ChildAge = Annotated[int, Field(ge=0, le=17)]
 
 
 class SearchRequest(BaseModel):
@@ -22,6 +35,8 @@ class SearchRequest(BaseModel):
     checkout: date
     adults: int = Field(default=2, ge=1, le=8)
     children: int = Field(default=0, ge=0, le=6)
+    children_ages: list[ChildAge] = Field(default_factory=list, max_length=6)
+    children_categories: list[ChildStayCategory] = Field(default_factory=list, max_length=6)
     currency: str = Field(
         default="USD",
         min_length=3,
@@ -47,6 +62,14 @@ class SearchRequest(BaseModel):
         if value == "":
             return None
         return value
+
+    @model_validator(mode="after")
+    def _validate_children_ages(self) -> "SearchRequest":
+        if self.children_ages and len(self.children_ages) != self.children:
+            raise ValueError("children_ages must contain one age for each child")
+        if self.children_categories and len(self.children_categories) != self.children:
+            raise ValueError("children_categories must contain one category for each child")
+        return self
 
 
 class RawRateOffer(BaseModel):

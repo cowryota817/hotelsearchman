@@ -42,8 +42,9 @@ mcp = FastMCP(
     "hotelrate",
     instructions=(
         "Real-time multi-platform hotel price comparison. "
-        "Query hotel rates across Trip.com, Booking.com, Agoda, and Google Hotels. "
-        "Use hotel_quote for single-hotel lookups, hotel_quote_batch for bulk queries, "
+        "Query hotel rates across Trip.com, Booking.com, Agoda, Google Hotels, and Rakuten Travel. "
+        "Use hotel_quote for single-date lookups, hotel_date_window_quote to find the "
+        "cheapest consecutive stay inside a date range, hotel_quote_batch for bulk queries, "
         "list_platforms to see supported OTAs, and health_check to verify the system."
     ),
     lifespan=_lifespan,

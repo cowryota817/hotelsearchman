@@ -79,6 +79,18 @@ class TestToDecimal:
         assert c._to_decimal("$150.00") == Decimal("150.00")
 
 
+def test_jpy_text_fallback_accepts_prices_over_ten_thousand_yen() -> None:
+    collector = _make_collector()
+    request = _make_request(currency="JPY")
+
+    offers = collector.parse_text_price_fallback_from_text(
+        body_text="2泊の合計 JPY 50,000 税・サービス料込み",
+        request=request,
+    )
+
+    assert [offer.final_price for offer in offers] == [Decimal("50000.00")]
+
+
 # ---------- merge_url_query ----------
 
 class TestMergeUrlQuery:
@@ -254,7 +266,7 @@ class TestBuildDemoOffer:
         offer = c.build_demo_offer(request, low=80, high=260)
         assert offer.platform == Platform.TRIP
         assert offer.room_name == "Standard Room"
-        assert offer.raw_payload == {"mode": "demo"}
+        assert offer.raw_payload == {"mode": "demo", "price_basis": "stay_total"}
         assert offer.base_price > 0
         assert offer.final_price > offer.base_price  # includes tax
 
@@ -264,6 +276,15 @@ class TestBuildDemoOffer:
         offer1 = c.build_demo_offer(request, low=80, high=260)
         offer2 = c.build_demo_offer(request, low=80, high=260)
         assert offer1.final_price == offer2.final_price
+
+    def test_demo_offer_scales_jpy_to_a_realistic_order_of_magnitude(self):
+        c = _make_collector()
+        request = _make_request(currency="JPY")
+
+        offer = c.build_demo_offer(request, low=80, high=260)
+
+        assert offer.currency == "JPY"
+        assert offer.base_price >= Decimal("12000")
 
 
 # ---------- _extract_prices_from_text ----------

@@ -36,9 +36,10 @@ class Settings(BaseSettings):
     default_length_of_stay: int = Field(default=1, ge=1, le=30)
     default_adults: int = Field(default=2, ge=1, le=8)
     default_children: int = Field(default=0, ge=0, le=6)
-    default_locale: str = Field(default="en-US", min_length=2, max_length=35)
+    default_currency: str = Field(default="JPY", min_length=3, max_length=3)
+    default_locale: str = Field(default="ja-JP", min_length=2, max_length=35)
     default_market: str = Field(
-        default="",
+        default="JP",
         max_length=2,
         description="Optional ISO 3166-1 alpha-2; empty = infer from default_locale for Google gl.",
     )
@@ -51,6 +52,7 @@ class Settings(BaseSettings):
     firecrawl_fallback_for_live_quote: bool = True
     # Skip Google Hotels if Playwright keeps failing (Google often blocks automation)
     google_skip: bool = True
+    hotel_registry_path: str = "hotels.json"
     url_mapping_cache_path: str = "reports/url_mapping_cache.json"
     # Save page HTML to reports/ when Google only returns fallback results (for debugging selectors)
     google_debug_save_html: bool = False
@@ -59,6 +61,11 @@ class Settings(BaseSettings):
     booking_debug_save_json: bool = False
     agoda_debug_save_json: bool = False
     trip_debug_save_json: bool = False
+
+    # Rakuten Travel official API credentials. Keep these in the local .env only.
+    rakuten_application_id: str = ""
+    rakuten_access_key: str = ""
+    rakuten_affiliate_id: str = ""
 
 
 @lru_cache

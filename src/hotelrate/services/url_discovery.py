@@ -26,6 +26,7 @@ class UrlDiscoveryService:
         Platform.BOOKING: "booking.com",
         Platform.AGODA: "agoda.com",
         Platform.GOOGLE_HOTELS: "google.com",
+        Platform.RAKUTEN: "travel.rakuten.co.jp",
     }
     SEARCH_USER_AGENT = (
         "Mozilla/5.0 (Macintosh; Intel Mac OS X 13_6_6) "
@@ -818,6 +819,9 @@ class UrlDiscoveryService:
 
         if platform == Platform.GOOGLE_HOTELS:
             return "/travel/search" in path
+
+        if platform == Platform.RAKUTEN:
+            return bool(re.search(r"/hotel/\d+", path))
 
         return False
 

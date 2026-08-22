@@ -1,6 +1,6 @@
 """Tests for the MCP server module.
 
-Uses the MCP SDK in-memory client to exercise all 4 tools without any
+Uses the MCP SDK in-memory client to exercise all 5 tools without any
 network I/O or Playwright browser.
 """
 
@@ -51,11 +51,17 @@ def _force_live_mode(monkeypatch):
 
 @pytest.mark.asyncio
 @pytest.mark.usefixtures("_force_demo_mode")
-async def test_server_lists_all_four_tools():
+async def test_server_lists_all_five_tools():
     async with create_connected_server_and_client_session(mcp) as client:
         result = await client.list_tools()
         tool_names = sorted(t.name for t in result.tools)
-        assert tool_names == ["health_check", "hotel_quote", "hotel_quote_batch", "list_platforms"]
+        assert tool_names == [
+            "health_check",
+            "hotel_date_window_quote",
+            "hotel_quote",
+            "hotel_quote_batch",
+            "list_platforms",
+        ]
 
 
 # ---------------------------------------------------------------------------
@@ -72,7 +78,7 @@ async def test_list_platforms_returns_all_platforms():
         assert len(result.content) == 1
         data = json.loads(result.content[0].text)
         platform_names = sorted(p["name"] for p in data["platforms"])
-        assert platform_names == ["agoda", "booking", "google_hotels", "trip"]
+        assert platform_names == ["agoda", "booking", "google_hotels", "rakuten", "trip"]
         assert "demo_mode" in data
 
 
@@ -126,6 +132,31 @@ async def test_hotel_quote_demo_mode_returns_results():
         assert len(data["results"]) == 2
         for platform_result in data["results"]:
             assert platform_result["platform"] in ("trip", "booking")
+
+
+@pytest.mark.asyncio
+@pytest.mark.usefixtures("_force_demo_mode")
+async def test_hotel_date_window_quote_generates_all_stays() -> None:
+    async with create_connected_server_and_client_session(mcp) as client:
+        result = await client.call_tool(
+            "hotel_date_window_quote",
+            {
+                "hotel_name": "Test Hotel Demo",
+                "window_start": "2026-09-14",
+                "window_end": "2026-09-18",
+                "nights": 2,
+                "city": "Tokyo",
+                "platforms": ["trip"],
+            },
+        )
+
+        assert not result.isError
+        data = json.loads(result.content[0].text)
+        assert len(data["stays"]) == 3
+        assert data["stays"][0]["checkin"] == "2026-09-14"
+        assert data["stays"][-1]["checkout"] == "2026-09-18"
+        assert data["best_overall"] is not None
+        assert data["best_overall"]["currency"] == "JPY"
 
 
 # ---------------------------------------------------------------------------

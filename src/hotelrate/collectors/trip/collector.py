@@ -8,6 +8,7 @@ from urllib.parse import parse_qs, unquote_plus, urlparse
 from playwright.async_api import async_playwright
 
 from hotelrate.collectors.base import BaseCollector
+from hotelrate.collectors.errors import AccessBlockedError, ParseFailedError
 from hotelrate.core.market_locale import trip_locale_query_value
 from hotelrate.schemas import Platform, RawRateOffer, SearchRequest
 
@@ -48,10 +49,17 @@ class TripCollector(BaseCollector):
                 )
                 signin_redirected = self._is_signin_redirect(page.url)
                 offers = self._parse_structured_offers(request=request, payloads=payloads)
+                offer_signals = False
                 if not offers:
                     offers = await self.parse_ld_json_fallback(page=page, request=request, max_offers=10)
-                if not offers and not signin_redirected and await self._has_offer_signals(page=page, request=request):
-                    offers = await self.parse_text_price_fallback(page=page, request=request, max_offers=6)
+                if not offers and not signin_redirected:
+                    offer_signals = await self._has_offer_signals(page=page, request=request)
+                    if offer_signals:
+                        offers = await self.parse_text_price_fallback(
+                            page=page,
+                            request=request,
+                            max_offers=6,
+                        )
 
                 spider_error = self._find_spider_error_code(payloads)
                 if spider_error is not None:
@@ -65,6 +73,14 @@ class TripCollector(BaseCollector):
                         self.logger.warning(
                             "trip redirected to sign-in; set PLAYWRIGHT_USER_DATA_DIR and run trip login warmup script"
                         )
+                if not offers and (signin_redirected or spider_error is not None):
+                    raise AccessBlockedError(
+                        "trip access blocked or redirected to sign-in"
+                    )
+                if not offers and offer_signals:
+                    raise ParseFailedError(
+                        "trip displayed rate signals but structured rate parsing failed"
+                    )
                 self.logger.info(
                     "trip crawl url=%s payloads=%d offers=%d",
                     url,
@@ -82,6 +98,7 @@ class TripCollector(BaseCollector):
             "checkOut": request.checkout.isoformat(),
             "adult": request.adults,
             "children": request.children,
+            "ages": ",".join(str(age) for age in request.children_ages),
             "crn": 1,
             "curr": request.currency,
             "barcurr": request.currency,
@@ -153,22 +170,38 @@ class TripCollector(BaseCollector):
                 if not room_name:
                     continue
 
-                final_price = (
+                total_price = (
                     self._extract_decimal_path(raw_sale, ("totalPriceInfo", "total", "content"))
-                    or self._extract_decimal_path(raw_sale, ("priceDetail", "priceInfo", "totalPrice", "content"))
-                    or self._extract_decimal_path(raw_sale, ("priceInfo", "displayPrice"))
+                    or self._extract_decimal_path(
+                        raw_sale,
+                        ("priceDetail", "priceInfo", "totalPrice", "content"),
+                    )
                 )
-                # quantityDays = number of nights, NOT price — do not use for base_price
-                base_price = (
-                    self._extract_decimal_path(raw_sale, ("priceInfo", "price"))
-                    or self._extract_decimal_path(raw_sale, ("priceInfo", "displayPrice"))
-                    or self._extract_decimal_path(raw_sale, ("priceDetail", "priceInfo", "totalPrice", "content"))
+                display_price = self._extract_decimal_path(
+                    raw_sale,
+                    ("priceInfo", "displayPrice"),
                 )
+                final_price = total_price or display_price
+                price_basis = "stay_total" if total_price is not None else "unknown"
                 tax_fee = (
                     self._extract_decimal_path(raw_sale, ("totalPriceInfo", "payTax", "price"))
                     or self._extract_decimal_path(raw_sale, ("totalPriceInfo", "payTax", "content"))
                     or Decimal("0")
                 )
+                # priceInfo.price/displayPrice can be a per-night amount while
+                # totalPriceInfo.total is for the full stay. Keep base and tax
+                # on the same stay-total basis whenever a total is available.
+                if total_price is not None:
+                    base_price = max(total_price - tax_fee, Decimal("0"))
+                else:
+                    base_price = (
+                        self._extract_decimal_path(raw_sale, ("priceInfo", "price"))
+                        or self._extract_decimal_path(raw_sale, ("priceInfo", "displayPrice"))
+                        or self._extract_decimal_path(
+                            raw_sale,
+                            ("priceDetail", "priceInfo", "totalPrice", "content"),
+                        )
+                    )
 
                 if final_price is None and base_price is None:
                     continue
@@ -209,7 +242,9 @@ class TripCollector(BaseCollector):
                         source_url=url or request.platform_url,
                         raw_payload={
                             "mode": "trip_room_list_oversea",
+                            "price_basis": price_basis,
                             "sale_key": str(sale_key),
+                            "room_filter_text": self._room_filter_text(raw_sale),
                         },
                     )
                 )
@@ -234,6 +269,40 @@ class TripCollector(BaseCollector):
                 if mapped:
                     return mapped
         return ""
+
+    @classmethod
+    def _room_filter_text(cls, raw_sale: dict[str, Any]) -> str:
+        """Extract room/plan feature text without using hotel-wide descriptions."""
+        feature_keys = (
+            "roomname",
+            "roomdesc",
+            "roomdescription",
+            "planname",
+            "saleroomname",
+            "feature",
+            "benefit",
+            "facility",
+            "tag",
+        )
+        values: list[str] = []
+
+        def visit(value: Any, key: str = "") -> None:
+            normalized_key = re.sub(r"[^a-z]", "", key.casefold())
+            selected = any(token in normalized_key for token in feature_keys)
+            if selected and isinstance(value, (str, int, float)):
+                text = str(value).strip()
+                if text:
+                    values.append(text)
+                return
+            if isinstance(value, dict):
+                for child_key, child_value in value.items():
+                    visit(child_value, str(child_key))
+            elif selected and isinstance(value, list):
+                for child in value:
+                    visit(child, key)
+
+        visit(raw_sale)
+        return " ".join(dict.fromkeys(values))[:1200]
 
     def _trip_meal_label(self, meal_info: Any) -> str | None:
         if not isinstance(meal_info, dict):

@@ -1,0 +1,254 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#173f3a" />
+    <title>ホテル料金サーチ</title>
+    <link rel="stylesheet" href="/assets/app.css" />
+  </head>
+  <body>
+    <header class="topbar">
+      <a class="brand" href="/" aria-label="ホテル料金サーチ ホーム">
+        <span class="brand-mark" aria-hidden="true">泊</span>
+        <span>
+          <strong>ホテル料金サーチ</strong>
+          <small>連泊できる最安日を、ひと目で。</small>
+        </span>
+      </a>
+      <button class="ghost-button" id="open-register" type="button">＋ ホテルを登録</button>
+    </header>
+
+    <main class="page-shell">
+      <section class="search-panel" aria-labelledby="search-heading">
+        <div class="section-heading">
+          <div>
+            <p class="eyebrow">DATE WINDOW SEARCH</p>
+            <h1 id="search-heading">いつ泊まるのが一番安い？</h1>
+            <p>候補期間の中から、連泊できる日程と予約サイト別の料金を比較します。</p>
+          </div>
+          <span class="local-badge">このPCだけで使用</span>
+        </div>
+
+        <form id="search-form" class="search-form">
+          <div class="search-modes" role="tablist" aria-label="検索方法">
+            <button class="active" id="hotel-mode" type="button" role="tab" aria-selected="true">ホテルを指定</button>
+            <button id="area-mode" type="button" role="tab" aria-selected="false">エリアから探す</button>
+          </div>
+
+          <label class="field hotel-field" id="hotel-field">
+            <span>ホテル</span>
+            <select id="hotel-select" required>
+              <option value="">ホテルを選択</option>
+            </select>
+            <small id="hotel-hint">最初にホテルと正規掲載URLを登録してください。</small>
+          </label>
+
+          <label class="field hotel-field" id="destination-field" hidden>
+            <span>行き先</span>
+            <input id="destination" placeholder="例：下呂、福井駅、東京ディズニーランド" />
+            <small>都道府県・市区町村・駅・観光地を入力してください。</small>
+          </label>
+
+          <div class="date-grid">
+            <label class="field">
+              <span>候補期間の開始</span>
+              <input id="window-start" type="date" required />
+            </label>
+            <label class="field">
+              <span>候補期間の終了</span>
+              <input id="window-end" type="date" required />
+            </label>
+          </div>
+
+          <div class="count-grid">
+            <label class="field">
+              <span>泊数</span>
+              <select id="nights">
+                <option value="1">1泊</option>
+                <option value="2" selected>2泊</option>
+                <option value="3">3泊</option>
+                <option value="4">4泊</option>
+                <option value="5">5泊</option>
+                <option value="6">6泊</option>
+                <option value="7">7泊</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>大人</span>
+              <select id="adults">
+                <option value="1">1名</option>
+                <option value="2" selected>2名</option>
+                <option value="3">3名</option>
+                <option value="4">4名</option>
+              </select>
+            </label>
+            <label class="field">
+              <span>子ども</span>
+              <select id="children">
+                <option value="0" selected>0名</option>
+                <option value="1">1名</option>
+                <option value="2">2名</option>
+                <option value="3">3名</option>
+                <option value="4">4名</option>
+                <option value="5">5名</option>
+                <option value="6">6名</option>
+              </select>
+            </label>
+          </div>
+
+          <div id="child-age-section" class="subsection" hidden>
+            <div class="subsection-heading">
+              <strong>子どもの年齢</strong>
+              <small>宿泊日時点の年齢を選択してください。料金・添い寝条件に使われます。</small>
+            </div>
+            <div id="child-age-fields" class="age-grid"></div>
+          </div>
+
+          <fieldset class="room-filter-section" id="room-filter-section">
+            <legend>部屋の条件 <small>任意</small></legend>
+            <p>取得した部屋名・宿泊プラン名・客室の補足文で判定します。複数選択した場合は、すべての条件に合う部屋だけを表示します。</p>
+            <div class="filter-chips">
+              <label><input type="checkbox" name="room-filter" value="露天風呂付き" /><span>露天風呂付き</span></label>
+              <label><input type="checkbox" name="room-filter" value="禁煙" /><span>禁煙</span></label>
+              <label><input type="checkbox" name="room-filter" value="和室" /><span>和室</span></label>
+              <label><input type="checkbox" name="room-filter" value="洋室" /><span>洋室</span></label>
+            </div>
+            <label class="field keyword-field">
+              <span>部屋名キーワード</span>
+              <input id="room-keywords" placeholder="例：川側、スイート（カンマ区切り）" />
+            </label>
+          </fieldset>
+
+          <div class="form-actions">
+            <button class="primary-button" id="search-button" type="submit">
+              <span>最安日を検索</span><span aria-hidden="true">→</span>
+            </button>
+            <button class="text-button" id="edit-hotel" type="button" disabled>選択中のホテルを編集</button>
+          </div>
+        </form>
+      </section>
+
+      <section class="results-panel" aria-live="polite" aria-busy="false">
+        <div id="empty-state" class="empty-state">
+          <div class="calendar-icon" aria-hidden="true"><span></span><b>¥</b></div>
+          <h2>検索結果はここに表示されます</h2>
+          <p>ホテルと日程を選ぶと、候補日ごとの最安料金を並べます。</p>
+        </div>
+
+        <div id="loading-state" class="loading-state" hidden>
+          <div class="spinner" aria-hidden="true"></div>
+          <h2>各予約サイトを確認しています</h2>
+          <p>ブラウザを閉じずにお待ちください。数分かかる場合があります。</p>
+        </div>
+
+        <div id="error-state" class="error-state" hidden>
+          <strong>検索を完了できませんでした</strong>
+          <p id="error-message"></p>
+        </div>
+
+        <div id="results" hidden>
+          <article id="best-card" class="best-card">
+            <div>
+              <p class="best-label">期間内の最安</p>
+              <h2 id="best-dates">—</h2>
+              <p id="best-room" class="best-room">—</p>
+            </div>
+            <div class="best-price-block">
+              <span id="best-platform" class="platform-pill">—</span>
+              <strong id="best-price">—</strong>
+              <small id="best-nightly">—</small>
+            </div>
+          </article>
+
+          <div class="results-heading">
+            <div>
+              <p class="eyebrow">ALL DATES</p>
+              <h2>日程ごとの比較</h2>
+            </div>
+            <p id="generated-at"></p>
+          </div>
+
+          <div class="table-wrap">
+            <table>
+              <thead>
+                <tr><th>チェックイン</th><th>チェックアウト</th><th>最安サイト</th><th class="price-cell">合計料金</th><th></th></tr>
+              </thead>
+              <tbody id="results-body"></tbody>
+            </table>
+          </div>
+
+          <details class="status-details">
+            <summary>サイト別の取得状況を確認</summary>
+            <div id="status-list"></div>
+          </details>
+        </div>
+
+        <div id="area-results" hidden>
+          <div class="results-heading area-heading">
+            <div>
+              <p class="eyebrow">TRIP.COM AREA SEARCH</p>
+              <h2 id="area-title">エリアのホテル候補</h2>
+            </div>
+            <p id="area-generated-at"></p>
+          </div>
+          <div id="area-notice" class="area-notice">
+            表示額はTrip.com検索一覧から取得した参考料金です。料金単位・税・部屋条件は予約ページで確認してください。
+          </div>
+          <div class="table-wrap">
+            <table class="area-table">
+              <thead><tr><th>ホテル</th><th>最安候補日</th><th class="price-cell">表示料金</th><th></th></tr></thead>
+              <tbody id="area-results-body"></tbody>
+            </table>
+          </div>
+          <div id="area-warnings" class="area-warnings" hidden></div>
+        </div>
+      </section>
+    </main>
+
+    <dialog id="register-dialog">
+      <form id="register-form" method="dialog">
+        <div class="dialog-heading">
+          <div>
+            <p class="eyebrow">HOTEL REGISTRY</p>
+            <h2>ホテルを登録</h2>
+            <p>同名ホテルの取り違えを防ぐため、予約サイトのホテル詳細ページURLを登録します。</p>
+          </div>
+          <button class="icon-button" id="close-register" type="button" aria-label="閉じる">×</button>
+        </div>
+
+        <div class="dialog-body">
+          <div class="date-grid">
+            <label class="field"><span>ホテル名</span><input id="register-name" required placeholder="例：下呂温泉 小川屋" /></label>
+            <label class="field"><span>地域・市区町村</span><input id="register-city" required placeholder="例：下呂" /></label>
+          </div>
+          <label class="field"><span>別名（カンマ区切り）</span><input id="register-aliases" placeholder="例：小川屋, Gero Onsen Ogawaya" /></label>
+
+          <div class="url-section">
+            <h3>確認済みのホテル詳細ページ</h3>
+            <p>検索結果一覧ではなく、対象ホテルそのもののページを貼り付けてください。1サイト以上で登録できます。</p>
+            <label class="field url-field"><span>Trip.com</span><input id="register-trip" type="url" placeholder="https://...trip.com/..." /></label>
+            <label class="field url-field"><span>Agoda</span><input id="register-agoda" type="url" placeholder="https://...agoda.com/..." /></label>
+            <label class="field url-field"><span>Booking.com</span><input id="register-booking" type="url" placeholder="https://...booking.com/..." /></label>
+            <label class="field url-field"><span>Google Hotels</span><input id="register-google" type="url" placeholder="https://www.google.com/travel/hotels/..." /></label>
+            <label class="field url-field"><span>楽天トラベル</span><input id="register-rakuten" type="url" placeholder="https://travel.rakuten.co.jp/HOTEL/123456/..." /></label>
+            <label class="field url-field"><span>楽天トラベル施設番号</span><input id="register-rakuten-id" inputmode="numeric" pattern="[0-9]{1,10}" placeholder="例：123456" /><small>楽天トラベルのURL内にある数字です。</small></label>
+          </div>
+
+          <label class="check-field">
+            <input id="register-strict" type="checkbox" checked />
+            <span><strong>厳密照合を使う</strong><small>登録した正規URLだけを比較し、別ホテルの混入を防ぎます。</small></span>
+          </label>
+          <p id="register-error" class="inline-error" hidden></p>
+        </div>
+
+        <div class="dialog-actions">
+          <button class="ghost-button" id="cancel-register" type="button">キャンセル</button>
+          <button class="primary-button compact" id="save-hotel" type="submit">保存する</button>
+        </div>
+      </form>
+    </dialog>
+
+    <script src="/assets/app.js" defer></script>
+  </body>
+</html>
