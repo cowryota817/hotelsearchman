@@ -33,4 +33,12 @@ __all__ = [
     "DateWindowOffer",
     "DateWindowStayResult",
     "DateWindowQuoteResponse",
+    "TripAreaSearchRequest",
+    "TripAreaHotel",
+    "TripAreaSearchResponse",
 ]
+from hotelrate.schemas.area_search import (
+    TripAreaHotel,
+    TripAreaSearchRequest,
+    TripAreaSearchResponse,
+)

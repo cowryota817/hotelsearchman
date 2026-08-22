@@ -5,11 +5,12 @@ const elements = {
   searchForm: $("#search-form"), searchButton: $("#search-button"), resultsPanel: $(".results-panel"),
   empty: $("#empty-state"), loading: $("#loading-state"), error: $("#error-state"),
   errorMessage: $("#error-message"), results: $("#results"), resultsBody: $("#results-body"),
+  areaResults: $("#area-results"), areaResultsBody: $("#area-results-body"),
   statusList: $("#status-list"), dialog: $("#register-dialog"), registerForm: $("#register-form"),
   registerError: $("#register-error"), saveHotel: $("#save-hotel")
 };
 
-const state = { hotels: [] };
+const state = { hotels: [], mode: "hotel" };
 const statusLabels = {
   success: "取得成功", sold_out: "満室", access_blocked: "アクセス制限",
   parse_failed: "料金解析失敗", no_offers: "料金なし", not_listed: "正規掲載なし",
@@ -36,8 +37,25 @@ function setView(view, message = "") {
   elements.loading.hidden = view !== "loading";
   elements.error.hidden = view !== "error";
   elements.results.hidden = view !== "results";
+  elements.areaResults.hidden = view !== "area-results";
   elements.resultsPanel.setAttribute("aria-busy", view === "loading" ? "true" : "false");
   elements.errorMessage.textContent = message;
+}
+
+function setSearchMode(mode) {
+  state.mode = mode;
+  const areaMode = mode === "area";
+  $("#hotel-mode").classList.toggle("active", !areaMode);
+  $("#area-mode").classList.toggle("active", areaMode);
+  $("#hotel-mode").setAttribute("aria-selected", areaMode ? "false" : "true");
+  $("#area-mode").setAttribute("aria-selected", areaMode ? "true" : "false");
+  $("#hotel-field").hidden = areaMode;
+  $("#destination-field").hidden = !areaMode;
+  $("#destination").required = areaMode;
+  $("#room-filter-section").hidden = areaMode;
+  elements.editHotel.hidden = areaMode;
+  elements.searchButton.querySelector("span").textContent = areaMode ? "ホテル候補を検索" : "最安日を検索";
+  setView("empty");
 }
 
 async function api(url, options = {}) {
@@ -184,19 +202,77 @@ function renderResults(data) {
   setView("results");
 }
 
+function addTemporaryHotel(candidate, destination) {
+  let index = state.hotels.findIndex((hotel) => hotel.name === candidate.hotel_name && hotel.urls?.trip === candidate.source_url);
+  if (index < 0) {
+    state.hotels.push({ name: candidate.hotel_name, city: destination, aliases: [], strict: true, urls: { trip: candidate.source_url } });
+    index = state.hotels.length - 1;
+    elements.hotelSelect.add(new Option(`${candidate.hotel_name}（${destination}）`, String(index)));
+  }
+  elements.hotelSelect.value = String(index);
+  updateHotelHint();
+}
+
+function renderAreaResults(data) {
+  elements.areaResultsBody.replaceChildren();
+  $("#area-title").textContent = `${data.request.destination}のホテル候補`;
+  $("#area-generated-at").textContent = `${data.searched_stays}日程を検索`;
+  (data.results || []).forEach((candidate) => {
+    const row = document.createElement("tr");
+    const hotelCell = appendCell(row, "");
+    const name = document.createElement("span"); name.className = "hotel-result-name"; name.textContent = candidate.hotel_name;
+    const room = document.createElement("span"); room.className = "hotel-result-room"; room.textContent = candidate.room_name || "部屋名は予約ページで確認";
+    hotelCell.append(name, room);
+    appendCell(row, `${candidate.checkin} ～ ${candidate.checkout}`);
+    appendCell(row, price(candidate.display_price, candidate.currency), "price-cell");
+    const actionCell = appendCell(row, "");
+    const button = document.createElement("button"); button.className = "compare-button"; button.type = "button"; button.textContent = "このホテルを比較";
+    button.addEventListener("click", () => {
+      addTemporaryHotel(candidate, data.request.destination);
+      setSearchMode("hotel");
+      window.setTimeout(() => elements.searchForm.requestSubmit(), 0);
+    });
+    actionCell.append(button); elements.areaResultsBody.append(row);
+  });
+  const warnings = data.warnings || [];
+  $("#area-warnings").hidden = warnings.length === 0;
+  $("#area-warnings").textContent = warnings.join(" ／ ");
+  if (!data.results?.length) {
+    setView("error", warnings[warnings.length - 1] || "条件に合うホテルを取得できませんでした。");
+    return;
+  }
+  setView("area-results");
+}
+
 elements.searchForm.addEventListener("submit", async (event) => {
   event.preventDefault();
-  const hotel = selectedHotel();
-  if (!hotel) { setView("error", "ホテルを選択してください。"); return; }
   const start = $("#window-start").value;
   const end = $("#window-end").value;
   if (end <= start) { setView("error", "候補期間の終了日は開始日より後にしてください。"); return; }
-  const payload = {
-    hotel_name: hotel.name, city: hotel.city, window_start: start, window_end: end,
-    nights: Number($("#nights").value), adults: Number($("#adults").value), children: Number($("#children").value),
+  const shared = {
+    window_start: start, window_end: end, nights: Number($("#nights").value),
+    adults: Number($("#adults").value), children: Number($("#children").value),
     children_ages: [...document.querySelectorAll(".child-age")].map((select) => Number(select.value)),
+    currency: "JPY", locale: "ja-JP"
+  };
+  if (state.mode === "area") {
+    const destination = $("#destination").value.trim();
+    if (!destination) { setView("error", "行き先を入力してください。"); return; }
+    elements.searchButton.disabled = true; setView("loading");
+    try {
+      const result = await api("/meta/search/trip-area", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...shared, destination, limit: 20 }) });
+      renderAreaResults(result);
+    } catch (error) {
+      setView("error", `${error.message} PowerShellの画面に詳しい情報が表示されている場合があります。`);
+    } finally { elements.searchButton.disabled = false; }
+    return;
+  }
+  const hotel = selectedHotel();
+  if (!hotel) { setView("error", "ホテルを選択してください。"); return; }
+  const payload = {
+    ...shared, hotel_name: hotel.name, city: hotel.city,
     room_filters: selectedRoomFilters(),
-    currency: "JPY", locale: "ja-JP", market: "JP", known_urls: hotel.urls || {}, verified_urls_only: true,
+    market: "JP", known_urls: hotel.urls || {}, verified_urls_only: true,
     include_fallback_offers: false
   };
   elements.searchButton.disabled = true; setView("loading");
@@ -227,6 +303,8 @@ function openRegister(hotel = null) {
 }
 
 $("#open-register").addEventListener("click", () => openRegister());
+$("#hotel-mode").addEventListener("click", () => setSearchMode("hotel"));
+$("#area-mode").addEventListener("click", () => setSearchMode("area"));
 elements.editHotel.addEventListener("click", () => openRegister(selectedHotel()));
 $("#close-register").addEventListener("click", () => elements.dialog.close());
 $("#cancel-register").addEventListener("click", () => elements.dialog.close());

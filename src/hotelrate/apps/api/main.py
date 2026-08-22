@@ -21,8 +21,10 @@ from hotelrate.schemas import (
     DateWindowQuoteResponse,
     LiveQuoteRequest,
     Platform,
+    TripAreaSearchRequest,
+    TripAreaSearchResponse,
 )
-from hotelrate.services import LiveQuoteService
+from hotelrate.services import LiveQuoteService, TripAreaSearchService
 from hotelrate.services.hotel_registry import HotelRegistry
 
 configure_logging()
@@ -33,6 +35,7 @@ app = FastAPI(
     description="Multi-source hotel price snapshots and query API",
 )
 live_quote_service = LiveQuoteService()
+trip_area_search_service = TripAreaSearchService()
 settings = get_settings()
 hotel_registry = HotelRegistry(settings.hotel_registry_path)
 static_dir = Path(__file__).with_name("static")
@@ -157,3 +160,9 @@ async def meta_quote_batch(payload: BatchQuoteRequest) -> BatchQuoteResponse:
 async def meta_quote_date_window(payload: DateWindowQuoteRequest) -> DateWindowQuoteResponse:
     """Compare every consecutive stay fully contained in a date window."""
     return await live_quote_service.quote_date_window(payload)
+
+
+@app.post("/meta/search/trip-area")
+async def trip_area_search(payload: TripAreaSearchRequest) -> TripAreaSearchResponse:
+    """Find the cheapest Trip.com hotel candidates across a date window."""
+    return await trip_area_search_service.search(payload)

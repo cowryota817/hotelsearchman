@@ -1,6 +1,7 @@
 from fastapi.testclient import TestClient
 
 from hotelrate.apps.api import main
+from hotelrate.schemas import TripAreaSearchResponse
 from hotelrate.services.hotel_registry import HotelRegistry
 
 
@@ -45,3 +46,25 @@ def test_hotel_registry_api_rejects_wrong_platform_domain(tmp_path, monkeypatch)
 
     assert response.status_code == 422
     assert "Agoda欄: example.com" in response.json()["detail"]
+
+
+def test_trip_area_search_api(monkeypatch) -> None:
+    async def fake_search(payload):
+        return TripAreaSearchResponse(request=payload, searched_stays=4, results=[])
+
+    monkeypatch.setattr(main.trip_area_search_service, "search", fake_search)
+    client = TestClient(main.app)
+    response = client.post(
+        "/meta/search/trip-area",
+        json={
+            "destination": "下呂",
+            "window_start": "2026-09-13",
+            "window_end": "2026-09-18",
+            "nights": 2,
+            "adults": 2,
+            "children": 0,
+        },
+    )
+
+    assert response.status_code == 200
+    assert response.json()["searched_stays"] == 4

@@ -79,6 +79,9 @@ button { color: inherit; }
 }
 .search-form { padding: 24px; }
 .results-panel { min-height: 620px; padding: clamp(22px, 3vw, 38px); }
+.search-modes { display: grid; grid-template-columns: 1fr 1fr; padding: 4px; margin-bottom: 20px; border-radius: 12px; background: #edf2ee; }
+.search-modes button { min-height: 38px; border: 0; border-radius: 9px; background: transparent; color: var(--ink-soft); cursor: pointer; font-size: 11px; font-weight: 700; }
+.search-modes button.active { background: #fff; color: var(--ink); box-shadow: 0 3px 10px rgba(23, 63, 58, .09); }
 
 .field { display: grid; gap: 8px; }
 .field > span { font-size: 12px; font-weight: 700; letter-spacing: .03em; }
@@ -166,6 +169,14 @@ td { padding: 15px 14px; border-top: 1px solid #e5e9e5; font-size: 13px; }
 .status-date { padding: 15px 0 5px; font-weight: 700; font-size: 12px; }
 .status-row { display: grid; grid-template-columns: 110px 120px 1fr; gap: 12px; padding: 7px 0; color: var(--ink-soft); font-size: 11px; border-bottom: 1px dashed #e1e5e1; }
 .status-code { font-weight: 700; }
+.area-heading { margin-top: 0; }
+.area-notice { margin-bottom: 16px; padding: 12px 14px; border-radius: 12px; background: #f3eee2; color: #76552f; font-size: 11px; line-height: 1.65; }
+.area-table td:first-child { min-width: 220px; }
+.hotel-result-name { display: block; font-weight: 700; line-height: 1.5; }
+.hotel-result-room { display: block; margin-top: 4px; color: var(--ink-soft); font-size: 10px; line-height: 1.5; }
+.compare-button { min-height: 34px; padding: 0 10px; border: 1px solid var(--ink); border-radius: 9px; background: #fff; color: var(--ink); cursor: pointer; font-size: 10px; font-weight: 700; white-space: nowrap; }
+.compare-button:hover { background: var(--ink); color: #fff; }
+.area-warnings { margin-top: 16px; padding: 12px 14px; border-radius: 12px; background: #fbecea; color: var(--error); font-size: 11px; line-height: 1.7; }
 
 dialog { width: min(700px, calc(100% - 28px)); max-height: calc(100vh - 30px); padding: 0; border: 0; border-radius: 22px; color: var(--ink); background: var(--card); box-shadow: 0 30px 90px rgba(15, 38, 34, .32); }
 dialog::backdrop { background: rgba(13, 32, 29, .55); backdrop-filter: blur(4px); }

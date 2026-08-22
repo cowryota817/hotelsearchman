@@ -16,3 +16,5 @@ def test_web_app_assets_exist_and_use_local_api() -> None:
     assert "children_ages" in script
     assert "room_filters" in script
     assert "露天風呂付き" in html
+    assert '"/meta/search/trip-area"' in script
+    assert "エリアから探す" in html

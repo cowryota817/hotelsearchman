@@ -31,12 +31,23 @@
         </div>
 
         <form id="search-form" class="search-form">
-          <label class="field hotel-field">
+          <div class="search-modes" role="tablist" aria-label="検索方法">
+            <button class="active" id="hotel-mode" type="button" role="tab" aria-selected="true">ホテルを指定</button>
+            <button id="area-mode" type="button" role="tab" aria-selected="false">エリアから探す</button>
+          </div>
+
+          <label class="field hotel-field" id="hotel-field">
             <span>ホテル</span>
             <select id="hotel-select" required>
               <option value="">ホテルを選択</option>
             </select>
             <small id="hotel-hint">最初にホテルと正規掲載URLを登録してください。</small>
+          </label>
+
+          <label class="field hotel-field" id="destination-field" hidden>
+            <span>行き先</span>
+            <input id="destination" placeholder="例：下呂、福井駅、東京ディズニーランド" />
+            <small>都道府県・市区町村・駅・観光地を入力してください。</small>
           </label>
 
           <div class="date-grid">
@@ -94,7 +105,7 @@
             <div id="child-age-fields" class="age-grid"></div>
           </div>
 
-          <fieldset class="room-filter-section">
+          <fieldset class="room-filter-section" id="room-filter-section">
             <legend>部屋の条件 <small>任意</small></legend>
             <p>取得した部屋名の文言で判定します。複数選択した場合は、すべての条件に合う部屋だけを表示します。</p>
             <div class="filter-chips">
@@ -171,6 +182,26 @@
             <summary>サイト別の取得状況を確認</summary>
             <div id="status-list"></div>
           </details>
+        </div>
+
+        <div id="area-results" hidden>
+          <div class="results-heading area-heading">
+            <div>
+              <p class="eyebrow">TRIP.COM AREA SEARCH</p>
+              <h2 id="area-title">エリアのホテル候補</h2>
+            </div>
+            <p id="area-generated-at"></p>
+          </div>
+          <div id="area-notice" class="area-notice">
+            表示額はTrip.com検索一覧から取得した参考料金です。料金単位・税・部屋条件は予約ページで確認してください。
+          </div>
+          <div class="table-wrap">
+            <table class="area-table">
+              <thead><tr><th>ホテル</th><th>最安候補日</th><th class="price-cell">表示料金</th><th></th></tr></thead>
+              <tbody id="area-results-body"></tbody>
+            </table>
+          </div>
+          <div id="area-warnings" class="area-warnings" hidden></div>
         </div>
       </section>
     </main>
